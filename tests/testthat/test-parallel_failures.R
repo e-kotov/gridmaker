@@ -200,3 +200,27 @@ test_that("a failed Shapefile leaves nothing behind but what was there before", 
   expect_identical(list.files(folder), "grid.dbf")
   expect_identical(readLines(file.path(folder, "grid.dbf")), "precious")
 })
+
+test_that("a raster that GDAL could not complete is an error", {
+  local_daemons()
+  skip_on_os("windows") # an open file cannot be deleted there
+  for (step in c("writeValues", "writeStop")) {
+    real <- getExportedValue("terra", step)
+    incomplete <- function(...) {
+      out <- real(...)
+      warning("TIFFAppendToStrip:Write error at scanline 7 (GDAL error 1)")
+      out
+    }
+    dsn <- withr::local_tempfile(fileext = ".tif")
+    do.call(
+      testthat::with_mocked_bindings,
+      c(
+        list(quote(result <- run(dsn = dsn, output_type = "spatraster"))),
+        stats::setNames(list(incomplete), step),
+        list(.package = "terra")
+      )
+    )
+    expect_match(conditionMessage(result$error), "Write error at scanline 7", info = step)
+    expect_false(file.exists(dsn), info = step)
+  }
+})

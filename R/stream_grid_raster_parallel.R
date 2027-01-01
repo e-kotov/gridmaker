@@ -255,12 +255,12 @@ stream_raster_parallel_mirai <- function(
       chunk <- state$pending_writes[[as.character(state$next_chunk_to_write)]]
       state$pending_writes[[as.character(state$next_chunk_to_write)]] <- NULL
 
-      terra::writeValues(
+      .fail_on_gdal_warning(terra::writeValues(
         r_template,
         chunk$values,
         start = chunk$start,
         nrows = chunk$nrows
-      )
+      ))
 
       state$next_chunk_to_write <- state$next_chunk_to_write + 1
     }
@@ -392,7 +392,13 @@ stream_raster_parallel_mirai <- function(
   }
 
   # --- 8. FINALIZE ---
-  terra::writeStop(r_template)
+  tryCatch(
+    .fail_on_gdal_warning(terra::writeStop(r_template)),
+    error = function(e) {
+      .remove_incomplete(dsn, keep = files_before)
+      stop("Raster streaming failed: ", conditionMessage(e), call. = FALSE)
+    }
+  )
 
   if (!quiet) {
     cat("\nRaster streaming complete.\n")
@@ -404,6 +410,23 @@ stream_raster_parallel_mirai <- function(
   }
 
   return(invisible(dsn))
+}
+
+
+#' Stop when GDAL could not write a part of a raster
+#'
+#' terra reports this only as a warning, for example on a full disk.
+#' @keywords internal
+#' @noRd
+.fail_on_gdal_warning <- function(code) {
+  withCallingHandlers(
+    code,
+    warning = function(w) {
+      if (grepl("(GDAL error ", conditionMessage(w), fixed = TRUE)) {
+        stop(conditionMessage(w), call. = FALSE)
+      }
+    }
+  )
 }
 
 

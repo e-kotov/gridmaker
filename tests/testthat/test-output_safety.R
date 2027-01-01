@@ -299,4 +299,12 @@ test_that("a raster that GDAL could not complete is an error", {
   path <- withr::local_tempfile(fileext = ".tif")
   expect_error(write_raster(path), "could not be written completely")
   expect_false(file.exists(path))
+  # The cause is reported, not what goes wrong because of it
+  expect_error(
+    gridmaker:::.stop_on_gdal_error({
+      warning("disk full (GDAL error 3)")
+      stop("cannot open the file")
+    }),
+    "disk full"
+  )
 })

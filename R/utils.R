@@ -917,20 +917,30 @@ write_grid_chunk <- function(
 #' @noRd
 .stop_on_gdal_error <- function(code) {
   seen <- new.env(parent = emptyenv())
-  value <- withCallingHandlers(
-    code,
-    warning = function(w) {
-      if (grepl("(GDAL error ", conditionMessage(w), fixed = TRUE)) {
-        seen$first <- seen$first %||% conditionMessage(w)
-        invokeRestart("muffleWarning")
+  check <- function() {
+    if (!is.null(seen$first)) {
+      stop(errorCondition(
+        paste0("The output could not be written completely: ", seen$first),
+        class = "gridmaker_incomplete"
+      ))
+    }
+  }
+  value <- tryCatch(
+    withCallingHandlers(
+      code,
+      warning = function(w) {
+        if (grepl("(GDAL error ", conditionMessage(w), fixed = TRUE)) {
+          seen$first <- seen$first %||% conditionMessage(w)
+          invokeRestart("muffleWarning")
+        }
       }
+    ),
+    error = function(e) {
+      # What GDAL said first is the cause, a later error only follows from it
+      check()
+      stop(e)
     }
   )
-  if (!is.null(seen$first)) {
-    stop(errorCondition(
-      paste0("The output could not be written completely: ", seen$first),
-      class = "gridmaker_incomplete"
-    ))
-  }
+  check()
   invisible(value)
 }

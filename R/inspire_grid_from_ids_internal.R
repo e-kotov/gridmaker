@@ -102,8 +102,7 @@ inspire_grid_from_ids_internal <- function(
     }
   }
 
-  # Done for all IDs before anything is written, so that an ID that cannot be
-  # converted does not cost the user an existing output file
+  # Done for all IDs before anything is written
   formatted_ids <- format_output_ids(ids, id_format, axis_order, epsg_code)
 
   # --- 1. In-Memory Generation (dsn is NULL) ---
@@ -140,11 +139,6 @@ inspire_grid_from_ids_internal <- function(
     if (!quiet) message("`layer` not specified, defaulting to '", layer, "'.")
   }
 
-  if (file.exists(dsn)) {
-    if (!quiet) message("Output file '", dsn, "' exists and will be overwritten.")
-    unlink(dsn, recursive = TRUE)
-  }
-
   n_total <- nrow(grid_df)
   # 50,000 IDs per chunk is a conservative balance for memory vs IO
   chunk_size <- 50000
@@ -154,44 +148,46 @@ inspire_grid_from_ids_internal <- function(
     message("Writing ", n_total, " grid cells to '", dsn, "'...")
   }
 
-  for (i in seq_len(n_chunks)) {
-    start_idx <- (i - 1) * chunk_size + 1
-    end_idx <- min(i * chunk_size, n_total)
-    idx <- start_idx:end_idx
+  .write_safely(dsn, quiet, function(dsn) {
+    for (i in seq_len(n_chunks)) {
+      start_idx <- (i - 1) * chunk_size + 1
+      end_idx <- min(i * chunk_size, n_total)
+      idx <- start_idx:end_idx
 
-    chunk_df <- grid_df[idx, , drop = FALSE]
+      chunk_df <- grid_df[idx, , drop = FALSE]
 
-    chunk_obj <- as_inspire_grid(
-      chunk_df,
-      cellsize = cellsize,
-      crs = grid_crs,
-      output_type = output_type,
-      point_type = point_type,
-      vector_grid_backend = vector_grid_backend
-    )
+      chunk_obj <- as_inspire_grid(
+        chunk_df,
+        cellsize = cellsize,
+        crs = grid_crs,
+        output_type = output_type,
+        point_type = point_type,
+        vector_grid_backend = vector_grid_backend
+      )
 
-    # Add IDs with proper format and column names
-    for (col_name in names(formatted_ids)) {
-      chunk_obj[[col_name]] <- formatted_ids[[col_name]][idx]
+      # Add IDs with proper format and column names
+      for (col_name in names(formatted_ids)) {
+        chunk_obj[[col_name]] <- formatted_ids[[col_name]][idx]
+      }
+
+      # Use helper for consistency
+      chunk_obj <- clean_and_order_grid(
+        chunk_obj,
+        output_type = output_type,
+        point_type = point_type,
+        include_llc = include_llc
+      )
+
+      write_grid_chunk(
+        chunk = chunk_obj,
+        dsn = dsn,
+        layer = layer,
+        append = (i > 1),
+        quiet = TRUE,
+        ...
+      )
     }
-
-    # Use helper for consistency
-    chunk_obj <- clean_and_order_grid(
-      chunk_obj,
-      output_type = output_type,
-      point_type = point_type,
-      include_llc = include_llc
-    )
-
-    write_grid_chunk(
-      chunk = chunk_obj,
-      dsn = dsn,
-      layer = layer,
-      append = (i > 1),
-      quiet = TRUE,
-      ...
-    )
-  }
+  })
 
   if (!quiet) message("Done.")
 

@@ -62,20 +62,6 @@ stream_grid_mirai <- function(
     max_memory_gb
   )
 
-  # Remove an existing file only now: the sample grids above have shown that
-  # the arguments work, so a mistake in them does not cost the user the file
-  if (file.exists(dsn)) {
-    if (!quiet) {
-      message(paste(
-        "Output file '",
-        dsn,
-        "' exists and will be overwritten.",
-        sep = ""
-      ))
-    }
-    unlink(dsn, recursive = TRUE)
-  }
-
   # Calculate total rows in the grid
   total_rows <- as.integer(round((ymax - ymin) / cellsize_m))
 
@@ -388,20 +374,6 @@ stream_grid_sequential <- function(
     backend_args,
     max_memory_gb
   )
-
-  # Remove an existing file only now: the sample grids above have shown that
-  # the arguments work, so a mistake in them does not cost the user the file
-  if (file.exists(dsn)) {
-    if (!quiet) {
-      message(paste(
-        "Output file '",
-        dsn,
-        "' exists and will be overwritten.",
-        sep = ""
-      ))
-    }
-    unlink(dsn, recursive = TRUE)
-  }
 
   # Calculate total rows in the grid
   total_rows <- as.integer(round((ymax - ymin) / cellsize_m))

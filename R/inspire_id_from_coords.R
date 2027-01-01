@@ -33,7 +33,8 @@
 #' @param llc Do the coordinates in \code{coords} represent the lower-left
 #'   corners of their cells? If \code{FALSE}, subtracts each coordinate by
 #'   half of \code{cellsize_m}. If \code{TRUE}, leaves them as-is. Defaults
-#'   to \code{FALSE}, i.e., treat coordinates as cell centroids.
+#'   to \code{FALSE}, i.e., treat coordinates as cell centroids. The function
+#'   does not look up the cell of a point that lies elsewhere in the cell.
 #' @param tolerance If \code{res} is \code{NULL}, controls the maximum
 #'   acceptable difference between calculated cell spacings to consider them
 #'   uniform. Defaults to \code{1e-6}.
@@ -126,7 +127,7 @@ inspire_id_from_coords <- function(
 
   if (
     !is.numeric(cellsize_m) || length(cellsize_m) != 1 ||
-      !is.finite(cellsize_m) || cellsize_m <= 0 ||
+      !is.finite(cellsize_m) || round(cellsize_m) < 1 ||
       abs(cellsize_m - round(cellsize_m)) > tolerance
   ) {
     stop("'cellsize_m' must be a single positive number of whole metres.", call. = FALSE)
@@ -142,11 +143,11 @@ inspire_id_from_coords <- function(
     # Validate the new argument
     axis_order <- match.arg(axis_order, choices = c("NE", "EN"))
 
-    # Corner of the cell that holds the point, without the trailing zeros of
-    # the cell size: the same rule as in inspire_grid()
+    # Leave out the trailing zeros of the cell size: the same rule as in
+    # inspire_grid() and inspire_id_format()
     divisor <- 10^.tz_count(cellsize_m)
-    x_short <- floor(x / cellsize_m) * cellsize_m / divisor
-    y_short <- floor(y / cellsize_m) * cellsize_m / divisor
+    x_short <- floor(x / divisor)
+    y_short <- floor(y / divisor)
     res <- m_to_res(cellsize_m)
 
     # Conditionally format the output string based on axis_order

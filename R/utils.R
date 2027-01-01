@@ -758,6 +758,10 @@ write_grid_chunk <- function(
     )
     return(NULL)
   }
+  buffer_m <- args$buffer_m %||% 0
+  if (!is.numeric(buffer_m) || length(buffer_m) != 1 || !is.finite(buffer_m)) {
+    stop("'buffer_m' must be a single number.", call. = FALSE)
+  }
   target <- grid_extent
   if (any(!sf::st_is_valid(target), na.rm = TRUE)) {
     target <- sf::st_make_valid(target)
@@ -768,8 +772,87 @@ write_grid_chunk <- function(
   if (isTRUE(args$use_convex_hull)) {
     target <- sf::st_convex_hull(sf::st_union(target))
   }
-  if (!is.null(args$buffer_m) && args$buffer_m > 0) {
-    target <- sf::st_buffer(target, dist = args$buffer_m)
+  if (buffer_m > 0) {
+    target <- sf::st_buffer(target, dist = buffer_m)
   }
   target
+}
+
+#' Write an output file without risking an existing one
+#'
+#' When `dsn` exists, the new output is written to a temporary folder next to it
+#' and takes its place only when it is complete. If anything fails, even if R
+#' crashes, the existing file is unchanged.
+#'
+#' @param dsn Path of the output file.
+#' @param write A function that writes the output to the path it is given.
+#' @return `dsn`, invisibly.
+#' @keywords internal
+#' @noRd
+.write_safely <- function(dsn, quiet, write) {
+  # Nothing to protect. This also covers GDAL paths that are not files.
+  if (!file.exists(dsn)) {
+    write(dsn)
+    return(invisible(dsn))
+  }
+  if (!quiet) {
+    message("Output file '", dsn, "' exists and will be overwritten.")
+  }
+
+  target <- normalizePath(dsn)
+  # In the same folder, so that moving the result is quick and cannot fail for
+  # lack of space. The file name stays, because some formats store it.
+  folder <- tempfile(".gridmaker-", tmpdir = dirname(target))
+  if (!dir.create(folder, showWarnings = FALSE)) {
+    stop(
+      "Cannot create a temporary folder in '", dirname(target),
+      "' to replace the existing file safely.",
+      call. = FALSE
+    )
+  }
+  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+
+  write(file.path(folder, basename(target)))
+
+  # Some formats have several files. The main one goes first.
+  made <- list.files(folder, all.files = TRUE, no.. = TRUE)
+  if (!basename(target) %in% made) {
+    stop(
+      "The grid has no cells, so nothing was written. ",
+      "The existing file is unchanged: ", dsn,
+      call. = FALSE
+    )
+  }
+  made <- union(basename(target), made)
+  if (dir.exists(target)) {
+    unlink(target, recursive = TRUE)
+  }
+  move <- function(name) {
+    suppressWarnings(
+      file.rename(file.path(folder, name), file.path(dirname(target), name))
+    )
+  }
+  if (!move(made[1])) {
+    stop(
+      "The existing file could not be replaced. Is it open in another ",
+      "program? It is unchanged: ", dsn,
+      call. = FALSE
+    )
+  }
+  # Indexes and other companions of the old file do not fit the new one
+  companions <- paste0(made[1], c(".aux.xml", "-journal", "-wal", "-shm"))
+  if (tolower(tools::file_ext(target)) == "shp") {
+    companions <- c(
+      companions,
+      paste0(
+        tools::file_path_sans_ext(made[1]),
+        c(".qix", ".sbn", ".sbx", ".cpg", ".qpj")
+      )
+    )
+  }
+  unlink(file.path(dirname(target), setdiff(companions, made)))
+  if (!all(vapply(made[-1], move, logical(1)))) {
+    stop("Some files that belong to '", dsn, "' could not be replaced.", call. = FALSE)
+  }
+  invisible(dsn)
 }

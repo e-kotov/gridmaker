@@ -78,6 +78,8 @@ stream_grid_raster_terra <- function(
   # Determine CRS string for terra (prefer WKT)
   crs_string <- if (!is.na(grid_crs)) grid_crs$wkt else ""
 
+  clipping_target <- .get_clipping_target(grid_extent, grid_crs, dot_args)
+
   # --- 3. CREATE TEMPLATE RASTER ---
   r_template <- terra::rast(
     nrows = nrows,
@@ -147,53 +149,7 @@ stream_grid_raster_terra <- function(
   r_out <- terra::writeStop(r_template)
 
   # --- 6. POST-PROCESSING (CLIPPING) ---
-  if (isTRUE(dot_args$clip_to_input)) {
-    clipping_target <- NULL
-    if (inherits(grid_extent, c("sf", "sfc"))) {
-      if (isTRUE(dot_args$use_convex_hull)) {
-        clipping_target <- sf::st_convex_hull(sf::st_union(grid_extent))
-      } else {
-        clipping_target <- grid_extent
-      }
-      if (!is.null(dot_args$buffer_m) && dot_args$buffer_m > 0) {
-        clipping_target <- sf::st_buffer(
-          clipping_target,
-          dist = dot_args$buffer_m
-        )
-      }
-    }
-
-    if (!is.null(clipping_target)) {
-      if (!quiet) {
-        message("Applying mask (clipping to input)...")
-      }
-
-      # Use the same extension as the output file to preserve format
-      output_ext <- tools::file_ext(dsn)
-      temp_masked <- tempfile(
-        fileext = if (nzchar(output_ext)) paste0(".", output_ext) else ""
-      )
-
-      # Load the raster we just created
-      r_raw <- terra::rast(dsn)
-
-      # Convert sf target to terra::vect
-      v_target <- terra::vect(clipping_target)
-
-      # Apply mask
-      terra::mask(
-        r_raw,
-        v_target,
-        filename = temp_masked,
-        overwrite = TRUE,
-        wopt = list(gdal = gdal_opts)
-      )
-
-      # Replace original with masked
-      file.copy(temp_masked, dsn, overwrite = TRUE)
-      unlink(temp_masked)
-    }
-  }
+  .apply_raster_mask(dsn, clipping_target, gdal_opts, quiet)
 
   return(invisible(dsn))
 }

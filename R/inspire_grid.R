@@ -635,17 +635,19 @@ inspire_grid_from_extent <- function(
             n_mirai
           ))
         }
-        return(stream_raster_parallel_mirai(
-          grid_extent = grid_extent,
-          cellsize_m = cellsize_m,
-          crs = crs,
-          dsn = dsn,
-          layer = layer,
-          dot_args = backend_args,
-          quiet = quiet,
-          max_memory_gb = max_memory_gb,
-          n_workers = NULL # Auto-detect from daemons
-        ))
+        return(.write_safely(dsn, quiet, function(dsn) {
+          stream_raster_parallel_mirai(
+            grid_extent = grid_extent,
+            cellsize_m = cellsize_m,
+            crs = crs,
+            dsn = dsn,
+            layer = layer,
+            dot_args = backend_args,
+            quiet = quiet,
+            max_memory_gb = max_memory_gb,
+            n_workers = NULL # Auto-detect from daemons
+          )
+        }))
       } else {
         # Sequential fallback
         if (!quiet && parallel == "auto") {
@@ -673,16 +675,18 @@ inspire_grid_from_extent <- function(
             ))
           }
         }
-        return(stream_grid_raster_terra(
-          grid_extent = grid_extent,
-          cellsize_m = cellsize_m,
-          crs = crs,
-          dsn = dsn,
-          layer = layer,
-          dot_args = backend_args,
-          quiet = quiet,
-          max_memory_gb = max_memory_gb
-        ))
+        return(.write_safely(dsn, quiet, function(dsn) {
+          stream_grid_raster_terra(
+            grid_extent = grid_extent,
+            cellsize_m = cellsize_m,
+            crs = crs,
+            dsn = dsn,
+            layer = layer,
+            dot_args = backend_args,
+            quiet = quiet,
+            max_memory_gb = max_memory_gb
+          )
+        }))
       }
     }
 
@@ -725,16 +729,18 @@ inspire_grid_from_extent <- function(
           n_mirai
         ))
       }
-      return(stream_grid_mirai(
-        grid_extent = grid_extent,
-        cellsize_m = cellsize_m,
-        crs = crs,
-        dsn = dsn,
-        layer = layer,
-        dot_args = backend_args,
-        quiet = quiet,
-        max_memory_gb = max_memory_gb
-      ))
+      return(.write_safely(dsn, quiet, function(dsn) {
+        stream_grid_mirai(
+          grid_extent = grid_extent,
+          cellsize_m = cellsize_m,
+          crs = crs,
+          dsn = dsn,
+          layer = layer,
+          dot_args = backend_args,
+          quiet = quiet,
+          max_memory_gb = max_memory_gb
+        )
+      }))
     } else {
       # Otherwise, use the safe, sequential streaming method
       if (!quiet) {
@@ -761,16 +767,18 @@ inspire_grid_from_extent <- function(
           ))
         }
       }
-      return(stream_grid_sequential(
-        grid_extent = grid_extent,
-        cellsize_m = cellsize_m,
-        crs = crs,
-        dsn = dsn,
-        layer = layer,
-        dot_args = backend_args,
-        quiet = quiet,
-        max_memory_gb = max_memory_gb
-      ))
+      return(.write_safely(dsn, quiet, function(dsn) {
+        stream_grid_sequential(
+          grid_extent = grid_extent,
+          cellsize_m = cellsize_m,
+          crs = crs,
+          dsn = dsn,
+          layer = layer,
+          dot_args = backend_args,
+          quiet = quiet,
+          max_memory_gb = max_memory_gb
+        )
+      }))
     }
   }
 

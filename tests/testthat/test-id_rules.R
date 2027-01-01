@@ -34,8 +34,17 @@ test_that("short IDs from coordinates follow the same rule as grids", {
   }
 })
 
+test_that("direct short IDs equal converted long IDs, also off the usual grid", {
+  point <- matrix(c(4401000, 3501000), 1)
+  make <- function(short) {
+    inspire_id_from_coords(point, cellsize_m = 5000, llc = TRUE, short = short)
+  }
+  expect_identical(make(short = TRUE), "5kmN3501E4401")
+  expect_identical(inspire_id_format(make(short = FALSE)), make(short = TRUE))
+})
+
 test_that("inspire_id_from_coords rejects an impossible cell size", {
-  for (size in list(0, -1000, 0.5, NA_real_, Inf, c(100, 200), "100")) {
+  for (size in list(0, -1000, 0.5, 1e-8, NA_real_, Inf, c(100, 200), "100")) {
     expect_error(inspire_id_from_coords(matrix(1, 1, 2), cellsize_m = size), "cellsize_m")
   }
 })

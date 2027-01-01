@@ -89,3 +89,29 @@ test_that("clipping a grid without spatial input warns in every mode", {
   )
   expect_identical(nrow(grid), 4L)
 })
+
+test_that("rasters keep the same cells, whatever the CRS of the input", {
+  # The input is longitude/latitude, the grid is not
+  lonlat <- sf::st_transform(band, 4326)
+  cells <- function(...) {
+    inspire_grid(
+      lonlat, 1000,
+      crs = 3035, output_type = "spatraster", clip_to_input = TRUE,
+      quiet = TRUE, ...
+    )
+  }
+  kept <- function(raster) which(!is.na(terra::values(raster)[, 1]))
+  memory <- kept(cells())
+  expect_gt(length(memory), 5)
+  path <- withr::local_tempfile(fileext = ".tif")
+  expect_no_warning(cells(dsn = path, parallel = FALSE))
+  expect_identical(kept(terra::rast(path)), memory)
+
+  skip_if_not_installed("mirai")
+  skip_on_cran()
+  mirai::daemons(2)
+  withr::defer(mirai::daemons(0))
+  path <- withr::local_tempfile(fileext = ".tif")
+  expect_no_warning(cells(dsn = path, parallel = TRUE))
+  expect_identical(kept(terra::rast(path)), memory)
+})

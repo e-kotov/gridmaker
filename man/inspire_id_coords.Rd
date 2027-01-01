@@ -43,7 +43,8 @@ output. This parameter is \strong{only used when \code{short = TRUE}}. It can be
 \item{llc}{Do the coordinates in \code{coords} represent the lower-left
 corners of their cells? If \code{FALSE}, subtracts each coordinate by
 half of \code{cellsize_m}. If \code{TRUE}, leaves them as-is. Defaults
-to \code{FALSE}, i.e., treat coordinates as cell centroids.}
+to \code{FALSE}, i.e., treat coordinates as cell centroids. The function
+does not look up the cell of a point that lies elsewhere in the cell.}
 
 \item{tolerance}{If \code{res} is \code{NULL}, controls the maximum
 acceptable difference between calculated cell spacings to consider them

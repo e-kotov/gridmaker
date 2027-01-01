@@ -1,6 +1,7 @@
 # Create grid directly on disk (low memory usage)
 
 ``` r
+
 library(gridmaker)
 ```
 
@@ -40,6 +41,7 @@ have it installed, you can install it from CRAN with
 `install.packages("giscoR")`.
 
 ``` r
+
 # install.packages("giscoR")
 library(giscoR)
 library(sf)
@@ -50,6 +52,7 @@ library(sf)
 Let’s get the boundary of Spain in ETRS89-LAEA (EPSG:3035):
 
 ``` r
+
 spain_boundary <- gisco_get_countries(
   year = "2024",
   epsg = "3035",
@@ -70,6 +73,7 @@ file. The function will automatically:
 - Keep memory usage low and constant
 
 ``` r
+
 spain_grid_100m <- inspire_grid(
   x = spain_boundary,
   cellsize_m = 100,
@@ -99,6 +103,7 @@ Raster grid creation also supports chunked streaming to disk via the
 the grid is generated and written in blocks to minimize memory usage.
 
 ``` r
+
 # By default, rasters are written without a Raster Attribute Table (RAT)
 # for maximum performance.
 spain_grid_100m_raster <- inspire_grid(
@@ -116,6 +121,7 @@ need the human-readable INSPIRE IDs (e.g., `100mN1234E5678`), you can
 use `include_rat = TRUE`.
 
 ``` r
+
 # Opt-in for RAT generation (slower, creates larger files)
 inspire_grid(
   x = spain_boundary,
@@ -154,6 +160,7 @@ parallel mode.
 **Using `mirai`**
 
 ``` r
+
 library(mirai)
 
 # Start 4 persistent workers (daemons)
@@ -185,6 +192,7 @@ Once created, you can read the grid from disk in chunks or subsets to
 avoid loading everything into memory:
 
 ``` r
+
 # Read only the first 1000 features
 library(sf)
 grid_subset <- st_read("spain_grid_100m.gpkg", query = "SELECT * FROM grid LIMIT 1000")
@@ -217,6 +225,7 @@ You can control memory usage manually using the `max_memory_gb`
 argument:
 
 ``` r
+
 # Manually limit memory usage to 2 GB
 spain_grid_100m <- inspire_grid(
   x = spain_boundary,
@@ -234,6 +243,7 @@ chunk.
 The function will display information about the calculated chunk size:
 
 ``` r
+
 # Sequentially generating and writing 382 chunks ( 40 rows/chunk)...
 #   Note: Memory constraints limited chunk size (max 40 rows/chunk)
 ```
@@ -362,6 +372,7 @@ These formats drop the geometry column and write only the attribute data
     layer name in GeoPackage files:
 
     ``` r
+
     inspire_grid(x = boundary, cellsize_m = 100,
                  dsn = "grid.gpkg", layer = "my_grid")
     ```

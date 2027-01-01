@@ -30,6 +30,7 @@ You can install the development version of gridmaker from
 [GitHub](https://github.com/e-kotov/gridmaker) with:
 
 ``` r
+
 # install.packages("pak")
 pak::pak("e-kotov/gridmaker")
 ```
@@ -39,6 +40,7 @@ pak::pak("e-kotov/gridmaker")
 This is a basic example which shows you how to solve a common problem:
 
 ``` r
+
 library(gridmaker)
 library(sf)
 
@@ -77,6 +79,7 @@ Projected CRS: NAD83 / Conus Albers
 ```
 
 ``` r
+
 plot(st_geometry(nc_grid), border = 'grey20')
 plot(st_geometry(nc), add = TRUE, border = 'red', lwd = 2)
 ```

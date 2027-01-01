@@ -1,6 +1,7 @@
 # Quick Start: Generate grid for a specific EU country
 
 ``` r
+
 library(gridmaker)
 ```
 
@@ -21,6 +22,7 @@ You can install the development version of `gridmaker` from R Universe
 with:
 
 ``` r
+
 install.packages('gridmaker',
  repos = c('https://e-kotov.r-universe.dev', 'https://cloud.r-project.org')
 )
@@ -29,6 +31,7 @@ install.packages('gridmaker',
 or from GitHub with:
 
 ``` r
+
 # install.packages("pak")
 pak::pak("e-kotov/gridmaker")
 ```
@@ -40,6 +43,7 @@ don’t have it installed, you can install it from CRAN with
 `install.packages("giscoR")`.
 
 ``` r
+
 # install.packages("giscoR")
 library(giscoR)
 library(sf)
@@ -48,6 +52,7 @@ library(sf)
 Let’s get the boundary of Luxembourg:
 
 ``` r
+
 lux_boundary <- gisco_get_countries(
       year = "2024",
       epsg = "3035",
@@ -65,12 +70,14 @@ Boundary of Luxembourg
 Make sure the boundary is in a projected CRS (not in lat/lon):
 
 ``` r
+
 lux_boundary_3035 <- st_transform(lux_boundary, 3035)
 ```
 
 Now we can create a 1km grid covering Luxembourg:
 
 ``` r
+
 lux_grid_1km <- inspire_grid(
   x = lux_boundary_3035,
   cellsize_m = 1000,
@@ -80,6 +87,7 @@ lux_grid_1km <- inspire_grid(
 ```
 
 ``` r
+
 plot(st_geometry(lux_grid_1km), border = 'lightgrey')
 ```
 
@@ -90,6 +98,7 @@ plot(st_geometry(lux_grid_1km), border = 'lightgrey')
 The resulting grid has INSPIRE-compliant IDs:
 
 ``` r
+
 head(lux_grid_1km, 3)
 ```
 

@@ -1,10 +1,10 @@
-pandoc: 3.1.11
-pkgdown: 2.2.0
+pandoc: 3.8.3
+pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   grid-to-disk: grid-to-disk.html
   gridmaker: gridmaker.html
-last_built: 2026-01-16T15:15Z
+last_built: 2027-01-01T11:45Z
 urls:
   reference: http://www.ekotov.pro/gridmaker/reference
   article: http://www.ekotov.pro/gridmaker/articles

@@ -828,16 +828,43 @@ write_grid_chunk <- function(
     )
   }
   dir.create(aside)
-  keep_work <- FALSE
-  # `expand = FALSE` everywhere: a "*" in a name must not match other files
+  made <- character(0)
+  finished <- FALSE
+  files_in <- function(folder) list.files(folder, all.files = TRUE, no.. = TRUE)
+  # Stops at the first file that cannot be moved
+  move <- function(names, from, to) {
+    for (file in names) {
+      ok <- tryCatch(
+        .rename_file(file.path(from, file), file.path(to, file)),
+        error = function(e) FALSE
+      )
+      if (!ok) {
+        return(FALSE)
+      }
+    }
+    TRUE
+  }
+  # Puts everything back as it was. Looks at the folders instead of keeping
+  # track, so it also works after an interrupt.
+  swapping <- FALSE
+  restore <- function() {
+    if (!swapping) {
+      return(TRUE)
+    }
+    move(setdiff(made, files_in(fresh)), home, fresh) &&
+      move(files_in(aside), aside, home)
+  }
   on.exit(
-    if (!keep_work) unlink(work, recursive = TRUE, expand = FALSE),
+    if (finished || restore()) {
+      # `expand = FALSE` everywhere: a "*" in a name must not match other files
+      unlink(work, recursive = TRUE, expand = FALSE)
+    },
     add = TRUE
   )
 
   .stop_on_gdal_error(write(file.path(fresh, name)))
 
-  made <- list.files(fresh, all.files = TRUE, no.. = TRUE)
+  made <- files_in(fresh)
   if (!name %in% made) {
     stop(
       "The grid has no cells, so nothing was written. ",
@@ -845,33 +872,28 @@ write_grid_chunk <- function(
       call. = FALSE
     )
   }
+  in_the_way <- made[dir.exists(file.path(home, made))]
+  if (length(in_the_way) > 0) {
+    stop(
+      "'", dsn, "' was not replaced, because this folder is in the way: ",
+      file.path(home, in_the_way[1]),
+      call. = FALSE
+    )
+  }
 
   # Move the old files aside, then the new ones in. Some formats have several
   # files that only fit each other, so it is all of them or none.
-  replaced <- union(made, .companion_files(name))
-  replaced <- replaced[file.exists(file.path(home, replaced))]
-  # A link whose target is gone does not "exist", but is in the way
-  replaced <- union(replaced, intersect(made, list.files(home, all.files = TRUE)))
-  move <- function(names, from, to) {
-    done <- character(0)
-    for (file in names) {
-      ok <- .rename_file(file.path(from, file), file.path(to, file))
-      if (!ok) {
-        break
-      }
-      done <- c(done, file)
-    }
-    done
-  }
-  moved_out <- move(replaced, home, aside)
-  moved_in <- if (length(moved_out) == length(replaced)) {
-    move(made, fresh, home)
-  }
-  if (length(moved_in) < length(made)) {
-    move(moved_in, home, fresh)
-    back <- move(moved_out, aside, home)
-    if (length(back) < length(moved_out)) {
-      keep_work <- TRUE
+  # Names are compared as well, because a link whose target is gone does not
+  # "exist". On some systems "Grid.shp" exists under the name "grid.shp".
+  candidates <- union(made, .companion_files(name))
+  there <- file.path(home, candidates)
+  replaced <- candidates[
+    (file.exists(there) | candidates %in% files_in(home)) & !dir.exists(there)
+  ]
+  swapping <- TRUE
+  finished <- move(replaced, home, aside) && move(made, fresh, home)
+  if (!finished) {
+    if (!restore()) {
       stop(
         "'", dsn, "' could not be replaced. The old files are in: ", aside,
         call. = FALSE

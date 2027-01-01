@@ -308,3 +308,97 @@ test_that("a raster that GDAL could not complete is an error", {
     "disk full"
   )
 })
+
+test_that("a folder that is named like a companion file is not touched", {
+  cases <- list(
+    c("collides.csv", "collides.csv-wal", "dataframe"),
+    c("collides.tif", "collides.tif.aux.xml", "spatraster"),
+    c("collides.shp", "collides.qix", "sf_polygons")
+  )
+  for (case in cases) {
+    folder <- withr::local_tempdir()
+    path <- file.path(folder, case[1])
+    small_grid(path, 1000, output_type = case[3])
+    dir.create(file.path(folder, case[2]))
+    writeLines("keep", file.path(folder, case[2], "keep.txt"))
+    small_grid(path, output_type = case[3])
+    expect_identical(readLines(file.path(folder, case[2], "keep.txt")), "keep")
+    expect_length(list.files(folder, "^[.]gridmaker", all.files = TRUE), 0)
+  }
+  # Here the new output needs the name itself
+  folder <- withr::local_tempdir()
+  path <- file.path(folder, "grid.shp")
+  writeLines("old", path)
+  dir.create(file.path(folder, "grid.dbf"))
+  expect_error(small_grid(path), "in the way")
+  expect_identical(readLines(path), "old")
+  expect_setequal(list.files(folder, all.files = TRUE, no.. = TRUE), c("grid.shp", "grid.dbf"))
+})
+
+signal_interrupt <- function() {
+  condition <- structure(
+    class = c("interrupt", "condition"),
+    list(message = "", call = NULL)
+  )
+  signalCondition(condition)
+}
+
+test_that("the old files come back after an error or an interrupt in between", {
+  for (kind in c("error", "interrupt")) {
+    for (stop_at in 1:6) {
+      folder <- withr::local_tempdir()
+      path <- file.path(folder, "grid.shp")
+      small_grid(path, 1000)
+      files <- list.files(folder, full.names = TRUE)
+      before <- tools::md5sum(files)
+      calls <- 0
+      outcome <- testthat::with_mocked_bindings(
+        tryCatch(
+          {
+            small_grid(path)
+            "finished"
+          },
+          error = function(e) "stopped",
+          interrupt = function(e) "stopped"
+        ),
+        .rename_file = function(from, to) {
+          calls <<- calls + 1
+          if (calls == stop_at) {
+            if (kind == "error") stop("unexpected")
+            signal_interrupt()
+          }
+          file.rename(from, to)
+        }
+      )
+      expect_identical(outcome, "stopped", info = paste(kind, stop_at))
+      expect_identical(
+        tools::md5sum(list.files(folder, full.names = TRUE)), before,
+        info = paste(kind, stop_at)
+      )
+      expect_length(list.files(folder, "^[.]gridmaker", all.files = TRUE), 0)
+    }
+  }
+})
+
+test_that("a name that differs only in case is the same file on some systems", {
+  folder <- withr::local_tempdir()
+  small_grid(file.path(folder, "grid.shp"), 1000)
+  skip_if_not(file.exists(file.path(folder, "GRID.shp")), "case matters here")
+  before <- tools::md5sum(list.files(folder, full.names = TRUE))
+  calls <- 0
+  testthat::with_mocked_bindings(
+    expect_error(small_grid(file.path(folder, "GRID.shp")), "unchanged"),
+    .rename_file = function(from, to) {
+      calls <<- calls + 1
+      # All old files are aside by now, and some new ones are in place
+      calls != length(before) + 3 && file.rename(from, to)
+    }
+  )
+  expect_setequal(
+    unname(tools::md5sum(list.files(folder, full.names = TRUE))),
+    unname(before)
+  )
+  small_grid(file.path(folder, "GRID.shp"))
+  expect_identical(nrow(sf::st_read(file.path(folder, "GRID.shp"), quiet = TRUE)), 4L)
+  expect_length(list.files(folder), length(before))
+})

@@ -4,41 +4,13 @@ as_inspire_grid <- function(
   crs,
   output_type = "sf_polygons",
   point_type = "centroid",
-  clipping_target = NULL
+  clipping_target = NULL,
+  vector_grid_backend = "cpp"
 ) {
   if (!is.null(clipping_target)) {
-    n_polygons <- nrow(coords)
-    if (n_polygons > 0) {
-      # Pre-compute vertex coordinates
-      ids <- rep.int(seq_len(n_polygons), rep.int(5L, n_polygons))
-      x_llc_rep <- rep(coords$X_LLC, each = 5L)
-      y_llc_rep <- rep(coords$Y_LLC, each = 5L)
-
-      # Use list + class assignment (faster than data.frame() constructor)
-      df_vertices <- list(
-        id = ids,
-        x = x_llc_rep + c(0, cellsize, cellsize, 0, 0),
-        y = y_llc_rep + c(0, 0, cellsize, cellsize, 0)
-      )
-      class(df_vertices) <- "data.frame"
-      attr(df_vertices, "row.names") <- .set_row_names(length(ids))
-
-      if (!requireNamespace("sfheaders", quietly = TRUE)) {
-        stop(
-          "Package 'sfheaders' is required for the legacy R backend. ",
-          "Please install it with install.packages('sfheaders')",
-          call. = FALSE
-        )
-      }
-      temp_sf_obj <- sfheaders::sf_polygon(
-        obj = df_vertices,
-        x = "x",
-        y = "y",
-        polygon_id = "id"
-      )
-      temp_grid_sf <- sf::st_set_crs(temp_sf_obj, crs)
-
-      intersects_list <- sf::st_intersects(temp_grid_sf, clipping_target)
+    if (nrow(coords) > 0) {
+      cells <- cell_polygons(coords, cellsize, crs, vector_grid_backend)
+      intersects_list <- sf::st_intersects(cells, clipping_target)
       keep_indices <- lengths(intersects_list) > 0
       coords <- coords[keep_indices, , drop = FALSE]
     }
@@ -49,7 +21,8 @@ as_inspire_grid <- function(
     sf_polygons = as_inspire_grid_polygons(
       coords,
       cellsize = cellsize,
-      crs = crs
+      crs = crs,
+      vector_grid_backend = vector_grid_backend
     ),
     sf_points = as_inspire_grid_points(
       coords,
@@ -63,10 +36,13 @@ as_inspire_grid <- function(
   out_obj
 }
 
-as_inspire_grid_polygons <- function(coords, cellsize, crs) {
-  n_polygons <- nrow(coords)
-
-  if (n_polygons == 0) {
+as_inspire_grid_polygons <- function(
+  coords,
+  cellsize,
+  crs,
+  vector_grid_backend = "cpp"
+) {
+  if (nrow(coords) == 0) {
     empty_sf <- sf::st_sf(
       X_LLC = numeric(0),
       Y_LLC = numeric(0),
@@ -83,7 +59,40 @@ as_inspire_grid_polygons <- function(coords, cellsize, crs) {
     return(empty_sf)
   }
 
+  sf::st_sf(
+    coords,
+    geometry = cell_polygons(coords, cellsize, crs, vector_grid_backend),
+    crs = crs
+  )
+}
+
+#' Build the square cell polygons for a set of lower-left corners
+#' @return An `sfc` with one polygon per row of `coords`.
+#' @noRd
+cell_polygons <- function(coords, cellsize, crs, vector_grid_backend = "cpp") {
+  if (vector_grid_backend == "cpp") {
+    return(sf::st_geometry(as_inspire_grid_cpp(
+      x_llc = coords$X_LLC,
+      y_llc = coords$Y_LLC,
+      cellsize = cellsize,
+      crs = crs,
+      axis_order = "NE",
+      id_format = "none",
+      include_llc = FALSE,
+      generate_ids = FALSE
+    )))
+  }
+
+  if (!requireNamespace("sfheaders", quietly = TRUE)) {
+    stop(
+      "Package 'sfheaders' is required for the legacy R backend. ",
+      "Please install it with install.packages('sfheaders')",
+      call. = FALSE
+    )
+  }
+
   # Pre-compute vertex coordinates
+  n_polygons <- nrow(coords)
   ids <- rep.int(seq_len(n_polygons), rep.int(5L, n_polygons))
   x_llc_rep <- rep(coords$X_LLC, each = 5L)
   y_llc_rep <- rep(coords$Y_LLC, each = 5L)
@@ -97,24 +106,13 @@ as_inspire_grid_polygons <- function(coords, cellsize, crs) {
   class(df_vertices) <- "data.frame"
   attr(df_vertices, "row.names") <- .set_row_names(length(ids))
 
-  if (!requireNamespace("sfheaders", quietly = TRUE)) {
-    stop(
-      "Package 'sfheaders' is required for the legacy R backend. ",
-      "Please install it with install.packages('sfheaders')",
-      call. = FALSE
-    )
-  }
-  temp_sf_obj <- sfheaders::sf_polygon(
+  polygons <- sfheaders::sf_polygon(
     obj = df_vertices,
     x = "x",
     y = "y",
     polygon_id = "id"
   )
-
-  grid_geoms_sfc <- sf::st_geometry(temp_sf_obj)
-  grid_sf <- sf::st_sf(coords, geometry = grid_geoms_sfc, crs = crs)
-
-  grid_sf
+  sf::st_set_crs(sf::st_geometry(polygons), crs)
 }
 
 as_inspire_grid_points <- function(

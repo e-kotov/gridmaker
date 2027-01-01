@@ -68,8 +68,6 @@ inspire_id_format <- function(ids, crs = 3035, axis_order = "NE") {
   is_long_format <- is_long[1]
 
   # 3. Perform conversion based on format
-
-  # 3. Perform conversion based on format
   # Delegate to C++ implementation for maximum performance (20x faster than R, takes ~50ms for 100k IDs, vs ~1s in R)
   axis_order <- match.arg(axis_order, choices = c("NE", "EN"))
   convert_inspire_ids_rcpp(ids, crs, axis_order)

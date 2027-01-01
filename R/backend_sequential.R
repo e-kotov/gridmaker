@@ -72,6 +72,16 @@ inspire_grid_from_extent_internal <- function(
     )
   }
 
+  # Long IDs name the CRS by its EPSG code, which a custom CRS does not have
+  if (id_format %in% c("both", "long") && is.na(grid_crs$epsg)) {
+    stop(
+      "Long IDs need a CRS with an EPSG code, but this CRS has none.\n",
+      "  Use `id_format = \"short\"` or `\"none\"`, or set `crs` to the matching ",
+      "EPSG code (e.g., 3035).",
+      call. = FALSE
+    )
+  }
+
   if (output_type != "sf_points" && point_type != "centroid") {
     warning(
       sprintf(
@@ -212,7 +222,7 @@ inspire_grid_from_extent_internal <- function(
         x_llc = x_llc,
         y_llc = y_llc,
         cellsize = as.double(cellsize_m),
-        epsg = as.integer(grid_crs$epsg %||% 3035),
+        epsg = as.integer(grid_crs$epsg),
         size_lbl = size_lbl,
         divider = as.double(div),
         axis_order = axis_order,
@@ -329,7 +339,7 @@ inspire_grid_from_extent_internal <- function(
                 x_llc = x_llc,
                 y_llc = y_llc,
                 cellsize = as.double(cellsize_m),
-                epsg = as.integer(grid_crs$epsg %||% 3035),
+                epsg = as.integer(grid_crs$epsg),
                 size_lbl = size_lbl,
                 divider = as.double(div),
                 axis_order = axis_order,
@@ -379,7 +389,8 @@ inspire_grid_from_extent_internal <- function(
     crs = grid_crs,
     output_type = output_type,
     point_type = point_type,
-    clipping_target = clipping_target
+    clipping_target = clipping_target,
+    vector_grid_backend = vector_grid_backend
   )
 
   # --- 9. ADD ID ---
@@ -393,7 +404,7 @@ inspire_grid_from_extent_internal <- function(
       x_llc = out_obj$X_LLC,
       y_llc = out_obj$Y_LLC,
       cellsize = as.double(cellsize_m),
-      epsg = as.integer(grid_crs$epsg %||% 3035),
+      epsg = as.integer(grid_crs$epsg),
       size_lbl = size_lbl,
       divider = as.double(div),
       axis_order = axis_order,

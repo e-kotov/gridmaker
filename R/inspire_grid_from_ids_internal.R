@@ -23,10 +23,11 @@ inspire_grid_from_ids_internal <- function(
 
   if (
     output_type == "sf_polygons" &&
+      vector_grid_backend == "sfheaders" &&
       !requireNamespace("sfheaders", quietly = TRUE)
   ) {
     stop(
-      "Package 'sfheaders' is required for 'sf' output. Please install it.",
+      "Package 'sfheaders' is required for the legacy R backend. Please install it.",
       call. = FALSE
     )
   }
@@ -108,7 +109,8 @@ inspire_grid_from_ids_internal <- function(
       cellsize = cellsize,
       crs = grid_crs,
       output_type = output_type,
-      point_type = point_type
+      point_type = point_type,
+      vector_grid_backend = vector_grid_backend
     )
 
     # Add IDs with proper format and column names
@@ -162,7 +164,8 @@ inspire_grid_from_ids_internal <- function(
       cellsize = cellsize,
       crs = grid_crs,
       output_type = output_type,
-      point_type = point_type
+      point_type = point_type,
+      vector_grid_backend = vector_grid_backend
     )
 
     # Add IDs with proper format and column names

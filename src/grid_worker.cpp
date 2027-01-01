@@ -1,4 +1,6 @@
 #include <Rcpp.h>
+#include <climits>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -222,6 +224,126 @@ int count_trailing_zeros_cpp(double x) {
   return n;
 }
 
+// --- Strict ID reader ---------------------------------------------------
+// Shared by the parser and the converter, so both accept the same IDs.
+// Every function checks a character before moving past it, so an incomplete ID
+// can never make the reader run past the end of the string.
+
+struct InspireId {
+  int crs; // NA_INTEGER for short IDs
+  double cellsize;
+  double x;
+  double y;
+};
+
+// Largest whole number a double holds exactly (2^53)
+const double MAX_EXACT = 9007199254740992.0;
+
+// Reads one or more digits. Fails if there are none, or too many to be exact.
+static bool read_digits(const char *&p, double &out) {
+  if (*p < '0' || *p > '9')
+    return false;
+  double value = 0;
+  while (*p >= '0' && *p <= '9') {
+    value = value * 10.0 + (*p - '0');
+    if (value > MAX_EXACT)
+      return false;
+    p++;
+  }
+  out = value;
+  return true;
+}
+
+// Reads a coordinate. Cells left of or below the origin have a minus sign.
+static bool read_coord(const char *&p, double &out) {
+  bool negative = (*p == '-');
+  if (negative)
+    p++;
+  if (!read_digits(p, out))
+    return false;
+  if (negative)
+    out = -out;
+  return true;
+}
+
+// Moves past `text` if the string continues with it
+static bool read_text(const char *&p, const char *text) {
+  const char *q = p;
+  while (*text != '\0') {
+    if (*q != *text)
+      return false;
+    q++;
+    text++;
+  }
+  p = q;
+  return true;
+}
+
+// CRS{epsg}RES{cellsize}mN{y}E{x}, e.g. CRS3035RES1000mN3000000E4000000
+static bool read_long_id(const char *p, InspireId &id) {
+  double crs;
+  if (!read_text(p, "CRS") || !read_digits(p, crs) || !read_text(p, "RES") ||
+      !read_digits(p, id.cellsize) || !read_text(p, "mN") ||
+      !read_coord(p, id.y) || !read_text(p, "E") || !read_coord(p, id.x) ||
+      *p != '\0')
+    return false;
+  if (crs < 1 || crs > INT_MAX || id.cellsize < 1 || id.cellsize > INT_MAX)
+    return false;
+  id.crs = (int)crs;
+  return true;
+}
+
+// {cellsize}{m|km}N{y}E{x} or {cellsize}{m|km}E{x}N{y}, e.g. 1kmN3000E4000
+static bool read_short_id(const char *p, InspireId &id) {
+  // Cell size: digits with an optional decimal part, e.g. 1.5km
+  double cellsize;
+  if (!read_digits(p, cellsize))
+    return false;
+  if (*p == '.') {
+    p++;
+    if (*p < '0' || *p > '9')
+      return false;
+    double scale = 0.1;
+    while (*p >= '0' && *p <= '9') {
+      cellsize += (*p - '0') * scale;
+      scale /= 10.0;
+      p++;
+    }
+  }
+  if (read_text(p, "km"))
+    cellsize *= 1000.0;
+  else if (!read_text(p, "m"))
+    return false;
+
+  // Cell sizes are whole metres
+  double rounded = std::round(cellsize);
+  if (std::fabs(cellsize - rounded) > 1e-6 || rounded < 1 || rounded > INT_MAX)
+    return false;
+  id.cellsize = rounded;
+
+  if (read_text(p, "N")) {
+    if (!read_coord(p, id.y) || !read_text(p, "E") || !read_coord(p, id.x))
+      return false;
+  } else if (read_text(p, "E")) {
+    if (!read_coord(p, id.x) || !read_text(p, "N") || !read_coord(p, id.y))
+      return false;
+  } else {
+    return false;
+  }
+  if (*p != '\0')
+    return false;
+
+  // Short IDs drop the trailing zeros of the cell size from the coordinates
+  double multiplier = std::pow(10.0, count_trailing_zeros_cpp(id.cellsize));
+  id.x *= multiplier;
+  id.y *= multiplier;
+  if (std::fabs(id.x) > MAX_EXACT || std::fabs(id.y) > MAX_EXACT)
+    return false;
+
+  id.crs = NA_INTEGER;
+  return true;
+}
+
 //' Parse INSPIRE IDs to Coordinates (C++ Kernel)
 //'
 //' @param inspire Character vector of IDs
@@ -249,92 +371,16 @@ DataFrame parse_inspire_ids_rcpp(CharacterVector inspire, LogicalVector is_long,
     // overhead
     const char *s = CHAR(s_sexp);
 
-    if (is_long[i]) {
-      // Format: CRS{epsg}RES{res}mN{y}E{x}
-      // Example: CRS3035RES1000mN3000000E4000000
+    InspireId id;
+    bool ok = is_long[i] ? read_long_id(s, id)
+                         : (is_short[i] && read_short_id(s, id));
+    if (!ok)
+      continue; // All fields stay NA
 
-      // We expect "CRS" at start.
-      if (s[0] == 'C' && s[1] == 'R' && s[2] == 'S') {
-        char *end;
-        crs[i] = (int)strtol(s + 3, &end, 10);
-
-        // Expect "RES"
-        if (end[0] == 'R' && end[1] == 'E' && end[2] == 'S') {
-          cellsize[i] = (double)strtol(end + 3, &end, 10);
-
-          // Expect "mN"
-          if (end[0] == 'm' && end[1] == 'N') {
-            y[i] = (double)strtoll(end + 2, &end, 10);
-
-            // Expect "E"
-            if (end[0] == 'E') {
-              x[i] = (double)strtoll(end + 1, &end, 10);
-
-              // STRICT CHECK: Verify we've consumed the entire string
-              if (*end != '\0') {
-                // Trailing junk found - mark as invalid
-                cellsize[i] = NA_REAL;
-                crs[i] = NA_INTEGER;
-                x[i] = NA_REAL;
-                y[i] = NA_REAL;
-              }
-            }
-          }
-        }
-      }
-
-    } else if (is_short[i]) {
-      // Format: {res}{N|E}{val}{E|N}{val}
-      // Example: 1kmN3000E4000
-
-      char *end;
-      double cs = strtod(s, &end);
-
-      // Parse unit "km" or "m"
-      if (end[0] == 'k' && end[1] == 'm') {
-        cs *= 1000.0;
-        end += 2;
-      } else if (end[0] == 'm') {
-        end += 1;
-      } else {
-        continue; // Invalid unit
-      }
-
-      cellsize[i] = cs;
-
-      // First Axis
-      char axis1 = end[0];
-      end++;
-      long long val1 = strtoll(end, &end, 10);
-
-      // Second Axis
-      char axis2 = end[0];
-      end++;
-      long long val2 = strtoll(end, &end, 10);
-
-      // STRICT CHECK: Verify we've consumed the entire string
-      if (*end != '\0') {
-        // Trailing junk found - mark as invalid
-        cellsize[i] = NA_REAL;
-        continue;
-      }
-
-      // Calculate multiplier
-      double multiplier = std::pow(10.0, count_trailing_zeros_cpp(cs));
-      double v1 = (double)val1 * multiplier;
-      double v2 = (double)val2 * multiplier;
-
-      if (axis1 == 'N' && axis2 == 'E') {
-        y[i] = v1;
-        x[i] = v2;
-      } else if (axis1 == 'E' && axis2 == 'N') {
-        x[i] = v1;
-        y[i] = v2;
-      } else {
-        // Invalid axis format
-        cellsize[i] = NA_REAL;
-      }
-    }
+    crs[i] = id.crs;
+    cellsize[i] = id.cellsize;
+    x[i] = id.x;
+    y[i] = id.y;
   }
 
   // improved return construction
@@ -368,135 +414,49 @@ CharacterVector convert_inspire_ids_rcpp(CharacterVector ids, int crs,
     }
 
     // Use low-level const char* for speed
-    SEXP s_sexp = STRING_ELT(ids, i);
-    const char *s = CHAR(s_sexp);
+    const char *s = CHAR(STRING_ELT(ids, i));
+    const char *start = s;
+    InspireId id;
 
-    // Detect format
-    bool is_long = (s[0] == 'C' && s[1] == 'R' && s[2] == 'S');
-
-    if (is_long) {
+    if (read_text(start, "CRS")) {
       // --- LONG TO SHORT ---
-      // Format: CRS{epsg}RES{res}mN{y}E{x}
-      char *end;
-      const char *res_start = strstr(s, "RES");
-      if (!res_start) {
+      if (!read_long_id(s, id)) {
         out[i] = NA_STRING;
         continue;
       }
 
-      double cellsize = strtod(res_start + 3, &end);
+      double divisor = std::pow(10.0, count_trailing_zeros_cpp(id.cellsize));
+      long long y_short = (long long)(id.y / divisor);
+      long long x_short = (long long)(id.x / divisor);
 
-      // Parse coordinates
-      // Expect "mN" or "mE" (strictly "mN" based on standard long format, but
-      // let's point to N/E)
-      char *n_pos = strchr(end, 'N');
-      char *e_pos = strchr(end, 'E');
-
-      if (!n_pos || !e_pos) {
-        out[i] = NA_STRING;
-        continue;
-      }
-
-      double y, x;
-
-      // Handle the case where 'E' might be interpreted as exponent by strtod
-      // We need to isolate the numbers.
-
-      // Determine which axis comes first
-      if (n_pos < e_pos) {
-        // Format ...N...E...
-        // Parse Y (between N and E)
-        std::string y_str(n_pos + 1, e_pos - (n_pos + 1));
-        y = strtod(y_str.c_str(), NULL);
-
-        // Parse X (after E)
-        x = strtod(e_pos + 1, &end);
-      } else {
-        // Format ...E...N...
-        // Parse X (between E and N)
-        std::string x_str(e_pos + 1, n_pos - (e_pos + 1));
-        x = strtod(x_str.c_str(), NULL);
-
-        // Parse Y (after N)
-        y = strtod(n_pos + 1, &end);
-      }
-
-      // Calculate divisors
-      double divisor = std::pow(10.0, count_trailing_zeros_cpp(cellsize));
-
-      // Format Short ID
-      long long y_short = (long long)(y / divisor);
-      long long x_short = (long long)(x / divisor);
-
-      // Retrieve cellsize label
-      // 1000 -> 1km, 100 -> 100m
-      long cs_val = (long)cellsize;
-      const char *unit = "m";
-      if (cs_val >= 1000 && cs_val % 1000 == 0) {
-        cs_val /= 1000;
-        unit = "km";
-      }
+      // Same label as in grid generation: 100 -> 100m, 1000 -> 1km,
+      // 1500 -> 1.5km
+      bool is_km = id.cellsize >= 1000;
+      double size = is_km ? id.cellsize / 1000.0 : id.cellsize;
+      const char *unit = is_km ? "km" : "m";
 
       if (is_ne) {
-        snprintf(buffer, sizeof(buffer), "%ld%sN%lldE%lld", cs_val, unit,
+        snprintf(buffer, sizeof(buffer), "%.15g%sN%lldE%lld", size, unit,
                  y_short, x_short);
       } else {
-        snprintf(buffer, sizeof(buffer), "%ld%sE%lldN%lld", cs_val, unit,
+        snprintf(buffer, sizeof(buffer), "%.15g%sE%lldN%lld", size, unit,
                  x_short, y_short);
       }
       out[i] = buffer;
 
     } else {
       // --- SHORT TO LONG ---
-      // Format: {res}{N|E}{val}{E|N}{val}
-
-      char *end;
-      double cs = strtod(s, &end);
-
-      // Parse unit
-      if (end[0] == 'k' && end[1] == 'm') {
-        cs *= 1000.0;
-        end += 2;
-      } else if (end[0] == 'm') {
-        end += 1;
-      } else {
+      if (!read_short_id(s, id)) {
         out[i] = NA_STRING;
         continue;
       }
-
-      // Parse Coordinates
-      char axis1 = end[0];
-      end++;
-      long long val1 = strtoll(end, &end, 10);
-
-      char axis2 = end[0];
-      end++;
-      long long val2 = strtoll(end, &end, 10);
-
-      if (*end != '\0') {
-        out[i] = NA_STRING;
-        continue;
+      if (crs == NA_INTEGER) {
+        stop("crs must be a valid EPSG code when converting short IDs to long "
+             "IDs.");
       }
 
-      double multiplier = std::pow(10.0, count_trailing_zeros_cpp(cs));
-      double v1 = (double)val1 * multiplier;
-      double v2 = (double)val2 * multiplier;
-
-      double y_long, x_long;
-      if (axis1 == 'N' && axis2 == 'E') {
-        y_long = v1;
-        x_long = v2;
-      } else if (axis1 == 'E' && axis2 == 'N') {
-        x_long = v1;
-        y_long = v2;
-      } else {
-        out[i] = NA_STRING;
-        continue;
-      }
-
-      // Format Long ID
-      snprintf(buffer, sizeof(buffer), "CRS%dRES%ldmN%lldE%lld", crs, (long)cs,
-               (long long)y_long, (long long)x_long);
+      snprintf(buffer, sizeof(buffer), "CRS%dRES%ldmN%lldE%lld", crs,
+               (long)id.cellsize, (long long)id.y, (long long)id.x);
       out[i] = buffer;
     }
   }

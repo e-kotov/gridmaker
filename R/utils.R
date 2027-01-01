@@ -69,7 +69,8 @@ regex_match <- function(text, pattern, i = NULL, ...) {
   output_type,
   id_format,
   include_llc,
-  point_type
+  point_type,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp")
 ) {
   grid_crs <- if (!is.null(crs)) sf::st_crs(crs) else sf::st_crs(grid_extent)
   if (is.na(grid_crs)) {
@@ -130,7 +131,8 @@ regex_match <- function(text, pattern, i = NULL, ...) {
     output_type = output_type,
     id_format = id_format,
     axis_order = "NE",
-    include_llc = include_llc
+    include_llc = include_llc,
+    vector_grid_backend = vector_grid_backend
   )
   if (output_type == "sf_points") {
     args1$point_type <- point_type
@@ -150,7 +152,8 @@ regex_match <- function(text, pattern, i = NULL, ...) {
     output_type = output_type,
     id_format = id_format,
     axis_order = "NE",
-    include_llc = include_llc
+    include_llc = include_llc,
+    vector_grid_backend = vector_grid_backend
   )
   if (output_type == "sf_points") {
     args2$point_type <- point_type
@@ -286,7 +289,9 @@ regex_match <- function(text, pattern, i = NULL, ...) {
     output_type = out_type,
     id_format = dot_args$id_format %||% "both",
     axis_order = dot_args$axis_order %||% "NE",
-    include_llc = dot_args$include_llc %||% TRUE
+    include_llc = dot_args$include_llc %||% TRUE,
+    vector_grid_backend = dot_args$vector_grid_backend %||%
+      getOption("gridmaker.vector_grid_backend", "cpp")
   )
   if (out_type == "sf_points") {
     args1$point_type <- pt_type
@@ -631,7 +636,16 @@ validate_disk_compatibility <- function(output_type, dsn) {
 #' Internal helper to write a grid chunk to disk (sf or flat file)
 #' @keywords internal
 #' @noRd
-write_grid_chunk <- function(chunk, dsn, layer, append, quiet, build_spatial_index = TRUE, ...) {
+write_grid_chunk <- function(
+  chunk,
+  dsn,
+  layer,
+  append,
+  quiet,
+  build_spatial_index = TRUE,
+  layer_options = NULL,
+  ...
+) {
   ext <- tolower(tools::file_ext(dsn))
 
   # --- Text/Delimited Output (readr) ---
@@ -670,9 +684,10 @@ write_grid_chunk <- function(chunk, dsn, layer, append, quiet, build_spatial_ind
     is_db_format <- ext %in% c("gpkg", "sqlite")
     
     # Optional speedup: Disable spatial index on first write if requested
-    layer_options <- NULL
+    # (replaces a SPATIAL_INDEX setting in the caller's own layer_options)
     if (is_db_format && !append && !isTRUE(build_spatial_index)) {
-      layer_options <- c("SPATIAL_INDEX=NO")
+      is_index_option <- grepl("^SPATIAL_INDEX=", layer_options, ignore.case = TRUE)
+      layer_options <- c(layer_options[!is_index_option], "SPATIAL_INDEX=NO")
       if (!quiet) {
         message("Note: Spatial index disabled for speed. Build manually if needed.")
       }

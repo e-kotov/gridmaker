@@ -1,6 +1,7 @@
 
 test_that("C++ Backend produces identical output to Default (Comprehensive)", {
   skip_if_not(getOption("gridmaker.test_cpp", TRUE))
+  skip_if_not_installed("sfheaders")
   ext <- c(xmin=0, ymin=0, xmax=5000, ymax=5000)
   bbox <- sf::st_bbox(ext, crs = sf::st_crs(3035))
   cellsize <- 1000
@@ -107,8 +108,13 @@ test_that("C++ Backend produces identical output to Default (Comprehensive)", {
     
     expect_true(all_exact, label = paste(desc, "- Geometries are exactly equal (tolerance 1e-9)"))
   }
-  
-  # Also re-verify the implicit option one last time with default args
+})
+
+test_that("C++ backend set by option matches the explicit argument", {
+  ext <- c(xmin=0, ymin=0, xmax=5000, ymax=5000)
+  bbox <- sf::st_bbox(ext, crs = sf::st_crs(3035))
+  cellsize <- 1000
+
   withr::with_options(list(gridmaker.vector_grid_backend = "cpp"), {
     grid_cpp_opt <- inspire_grid(
       bbox, 

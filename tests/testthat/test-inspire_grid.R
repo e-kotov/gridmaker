@@ -654,6 +654,7 @@ test_that("inspire_grid.character respects global options for ignored backend", 
   # This ensures that setting the global option to something other than the default "cpp"
   # does NOT trigger the "Arguments ... are ignored" warning in inspire_grid.character
   # due to a mismatch in default values.
+  skip_if_not_installed("sfheaders")
 
   ids <- c("CRS3035RES1000mN3000000E4000000")
 

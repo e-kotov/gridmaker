@@ -63,12 +63,7 @@ For streaming backends (\code{mirai} or sequential), this can include \code{max_
 \item{max_memory_gb}{A numeric value. Maximum memory in gigabytes to use for grid creation. Default is \code{NULL}, in which case there is an automatic limit based on \strong{available free system memory} (not total system RAM).}
 
 \item{include_rat}{Logical. If \code{TRUE}, generate a Raster Attribute Table (RAT)
-mapping numeric cell IDs to INSPIRE grid ID strings. Default is \code{FALSE}.}
-
-\item{build_spatial_index}{Logical. If \code{TRUE} (default), a spatial index is created
-for GPKG/SQLite output. If \code{FALSE}, index creation is skipped. This can speed up
-write performance by 20-70\% for large grids but assumes the user will build the
-index manually later (e.g., in QGIS or via \code{ogr2ogr}) if spatial queries are needed.
+mapping numeric cell IDs to INSPIRE grid ID strings. Default is \code{FALSE}.
 
 \strong{What is a RAT?} A Raster Attribute Table stores metadata (like INSPIRE IDs)
 for each unique raster value. Without RAT, raster cells contain only numeric
@@ -86,6 +81,11 @@ for large grids requiring labels.
 \item \strong{NetCDF (.nc), HDF5 (.hdf):} RAT \strong{not supported}. An error is raised if
 \code{include_rat = TRUE}.
 }}
+
+\item{build_spatial_index}{Logical. If \code{TRUE} (default), a spatial index is created
+for GPKG/SQLite output. If \code{FALSE}, index creation is skipped. This can speed up
+write performance by 20-70\% for large grids but assumes the user will build the
+index manually later (e.g., in QGIS or via \code{ogr2ogr}) if spatial queries are needed.}
 }
 \description{
 This is a documentation template containing common parameter definitions

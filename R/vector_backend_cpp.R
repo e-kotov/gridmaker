@@ -1,19 +1,9 @@
 as_inspire_grid_cpp <- function(x_llc, y_llc, cellsize, crs, axis_order, id_format, include_llc = TRUE, generate_ids = TRUE) {
   
-  # Extract EPSG for ID generation
-  # Try specific field first, then strict integer
+  # A custom CRS has no EPSG code (NA). The C++ kernel then refuses to build
+  # long IDs, because they would name the wrong CRS.
   crs_obj <- sf::st_crs(crs)
   epsg <- crs_obj$epsg
-  if (is.null(epsg) || is.na(epsg)) {
-    # If CRS was passed as integer, use it
-    if (is.numeric(crs)) {
-      epsg <- as.integer(crs)
-    } else {
-      # Fallback or try to parse 'EPSG:3035' string?
-      # For now default to 3035 as per original logic if missing
-      epsg <- 3035 
-    }
-  }
 
   # Helpers for ID generation (reusing internal logic)
   nzeros <- .tz_count(cellsize)

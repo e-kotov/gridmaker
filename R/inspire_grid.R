@@ -527,7 +527,8 @@ inspire_grid_from_extent <- function(
         output_type = output_type,
         id_format = id_format,
         include_llc = include_llc,
-        point_type = point_type
+        point_type = point_type,
+        vector_grid_backend = vector_grid_backend
       )
 
       if (estimated_gb > available_gb) {

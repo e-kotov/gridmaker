@@ -650,7 +650,7 @@ test_that("Warning for ignored point_type", {
   )
 })
 
-test_that("inspire_grid.character respects global options for ignored backend", {
+test_that("inspire_grid.character respects the backend set by option", {
   # This ensures that setting the global option to something other than the default "cpp"
   # does NOT trigger the "Arguments ... are ignored" warning in inspire_grid.character
   # due to a mismatch in default values.

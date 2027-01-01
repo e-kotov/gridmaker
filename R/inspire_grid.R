@@ -366,9 +366,9 @@ inspire_grid.character <- function(
   dsn = NULL, # Used
   layer = NULL, # Used
   max_memory_gb = NULL, # Ignored (Sink)
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"), # Ignored (Sink)
-  include_rat = FALSE,
-  build_spatial_index = TRUE, # Ignored (Sink)
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"), # Used
+  include_rat = FALSE, # Ignored (Sink)
+  build_spatial_index = TRUE, # Used
   ...
 ) {
   # 1. Guardrails: Warn if specific ignored arguments are provided
@@ -380,14 +380,11 @@ inspire_grid.character <- function(
       buffer_m != 0 ||
       parallel != "auto" ||
       !is.null(max_memory_gb) ||
-      !isTRUE(
-        vector_grid_backend[1] == getOption("gridmaker.vector_grid_backend", "cpp")[1]
-      ) ||
       isTRUE(include_rat)
   ) {
     warning(
       "Arguments 'cellsize_m', 'clip_to_input', 'use_convex_hull', 'buffer_m', ",
-      "'parallel', 'max_memory_gb', 'vector_grid_backend', and 'include_rat' are ignored for INSPIRE ID reconstruction.",
+      "'parallel', 'max_memory_gb', and 'include_rat' are ignored for INSPIRE ID reconstruction.",
       call. = FALSE
     )
   }
@@ -406,6 +403,7 @@ inspire_grid.character <- function(
     quiet = quiet,
     dsn = dsn,
     layer = layer,
+    vector_grid_backend = vector_grid_backend,
     build_spatial_index = build_spatial_index,
     ...
   )

@@ -45,6 +45,15 @@ test_that("an explicit C++ choice wins over the option, also for sizing chunks",
   expect_equal(nrow(sf::st_read(dsn, quiet = TRUE)), 9)
 })
 
+test_that("inspire_grid() passes an explicit backend on for IDs", {
+  withr::local_options(gridmaker.vector_grid_backend = "sfheaders")
+  without_sfheaders({
+    expect_silent(grid <- inspire_grid(ids, vector_grid_backend = "cpp", quiet = TRUE))
+    expect_error(inspire_grid(ids, quiet = TRUE), "sfheaders")
+  })
+  expect_equal(nrow(grid), 2)
+})
+
 test_that("the legacy backend asks for sfheaders when it is missing", {
   without_sfheaders({
     expect_error(

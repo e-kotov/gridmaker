@@ -55,3 +55,54 @@ test_that("build_spatial_index argument controls index creation", {
   expect_false(has_index(f3), "build_spatial_index=FALSE should NOT create spatial index (quiet mode)")
   
 })
+
+box <- sf::st_bbox(
+  c(xmin = 4000000, ymin = 3000000, xmax = 4050000, ymax = 3050000),
+  crs = 3035
+)
+index_tables <- function(path) {
+  con <- DBI::dbConnect(RSQLite::SQLite(), path)
+  on.exit(DBI::dbDisconnect(con))
+  grep("rtree_", DBI::dbListTables(con), value = TRUE)
+}
+
+test_that("parallel workers can skip the spatial index", {
+  skip_if_not_installed("RSQLite")
+  skip_if_not_installed("mirai")
+  skip_on_cran()
+  mirai::daemons(2)
+  withr::defer(mirai::daemons(0))
+  for (index in c(TRUE, FALSE)) {
+    path <- withr::local_tempfile(fileext = ".gpkg")
+    inspire_grid(
+      box, 10000,
+      dsn = path, parallel = TRUE, build_spatial_index = index, quiet = TRUE
+    )
+    expect_identical(length(index_tables(path)) > 0, index)
+    expect_identical(nrow(sf::st_read(path, quiet = TRUE)), 25L)
+  }
+})
+
+test_that("FALSE overrides the caller's layer option", {
+  skip_if_not_installed("RSQLite")
+  path <- withr::local_tempfile(fileext = ".gpkg")
+  inspire_grid(
+    box, 10000,
+    dsn = path, build_spatial_index = FALSE, parallel = FALSE, quiet = TRUE,
+    layer_options = "SPATIAL_INDEX=YES"
+  )
+  expect_length(index_tables(path), 0)
+})
+
+test_that("SQLite output works without a warning about the index", {
+  for (index in c(TRUE, FALSE)) {
+    path <- withr::local_tempfile(fileext = ".sqlite")
+    expect_silent(
+      inspire_grid(
+        box, 10000,
+        dsn = path, build_spatial_index = index, parallel = FALSE, quiet = TRUE
+      )
+    )
+    expect_identical(nrow(sf::st_read(path, quiet = TRUE)), 25L)
+  }
+})

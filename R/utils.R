@@ -681,11 +681,9 @@ write_grid_chunk <- function(
     do.call(readr::write_delim, call_args)
   } else {
     # --- Spatial Output (sf) ---
-    is_db_format <- ext %in% c("gpkg", "sqlite")
-    
     # Optional speedup: Disable spatial index on first write if requested
     # (replaces a SPATIAL_INDEX setting in the caller's own layer_options)
-    if (is_db_format && !append && !isTRUE(build_spatial_index)) {
+    if (ext == "gpkg" && !append && !isTRUE(build_spatial_index)) {
       is_index_option <- grepl("^SPATIAL_INDEX=", layer_options, ignore.case = TRUE)
       layer_options <- c(layer_options[!is_index_option], "SPATIAL_INDEX=NO")
       if (!quiet) {
@@ -720,4 +718,58 @@ write_grid_chunk <- function(
       )
     }
   }
+}
+
+#' Stop unless a value is a single TRUE or FALSE
+#' @keywords internal
+#' @noRd
+.check_flag <- function(x, name) {
+  if (!is.logical(x) || length(x) != 1 || is.na(x)) {
+    stop(sprintf("'%s' must be TRUE or FALSE.", name), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+#' Is the optional sfheaders package installed?
+#' @keywords internal
+#' @noRd
+.has_sfheaders <- function() {
+  requireNamespace("sfheaders", quietly = TRUE)
+}
+
+#' Prepare the geometry that cells are clipped to
+#'
+#' Done once for the whole grid, so that every tile is clipped to the same
+#' geometry.
+#'
+#' @param args The arguments for the grid: `clip_to_input`, `use_convex_hull`
+#'   and `buffer_m` are used.
+#' @return An `sf` or `sfc` object, or `NULL` when nothing is to be clipped.
+#' @keywords internal
+#' @noRd
+.get_clipping_target <- function(grid_extent, grid_crs, args) {
+  if (!isTRUE(args$clip_to_input)) {
+    return(NULL)
+  }
+  if (!inherits(grid_extent, c("sf", "sfc"))) {
+    warning(
+      "Clipping requested but grid_extent is not a spatial object; skipping clip.",
+      call. = FALSE
+    )
+    return(NULL)
+  }
+  target <- grid_extent
+  if (any(!sf::st_is_valid(target), na.rm = TRUE)) {
+    target <- sf::st_make_valid(target)
+  }
+  if (!is.na(sf::st_crs(target)) && sf::st_crs(target) != grid_crs) {
+    target <- sf::st_transform(target, grid_crs)
+  }
+  if (isTRUE(args$use_convex_hull)) {
+    target <- sf::st_convex_hull(sf::st_union(target))
+  }
+  if (!is.null(args$buffer_m) && args$buffer_m > 0) {
+    target <- sf::st_buffer(target, dist = args$buffer_m)
+  }
+  target
 }

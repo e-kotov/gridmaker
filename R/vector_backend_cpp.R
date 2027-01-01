@@ -37,7 +37,6 @@ as_inspire_grid_cpp <- function(x_llc, y_llc, cellsize, crs, axis_order, id_form
     ymax = max(y_llc, na.rm = TRUE) + cellsize
   )
   class(bb) <- "bbox"
-  attr(bb, "crs") <- crs_obj
 
   attr(sfg_list, "class") <- c("sfc_POLYGON", "sfc")
   attr(sfg_list, "precision") <- 0

@@ -24,7 +24,7 @@ inspire_grid_from_ids_internal <- function(
   if (
     output_type == "sf_polygons" &&
       vector_grid_backend == "sfheaders" &&
-      !requireNamespace("sfheaders", quietly = TRUE)
+      !.has_sfheaders()
   ) {
     stop(
       "Package 'sfheaders' is required for the legacy R backend. Please install it.",
@@ -102,6 +102,10 @@ inspire_grid_from_ids_internal <- function(
     }
   }
 
+  # Done for all IDs before anything is written, so that an ID that cannot be
+  # converted does not cost the user an existing output file
+  formatted_ids <- format_output_ids(ids, id_format, axis_order, epsg_code)
+
   # --- 1. In-Memory Generation (dsn is NULL) ---
   if (is.null(dsn)) {
     out_obj <- as_inspire_grid(
@@ -114,7 +118,6 @@ inspire_grid_from_ids_internal <- function(
     )
 
     # Add IDs with proper format and column names
-    formatted_ids <- format_output_ids(ids, id_format, axis_order, epsg_code)
     for (col_name in names(formatted_ids)) {
       out_obj[[col_name]] <- formatted_ids[[col_name]]
     }
@@ -157,7 +160,6 @@ inspire_grid_from_ids_internal <- function(
     idx <- start_idx:end_idx
 
     chunk_df <- grid_df[idx, , drop = FALSE]
-    chunk_ids <- ids[idx]
 
     chunk_obj <- as_inspire_grid(
       chunk_df,
@@ -169,9 +171,8 @@ inspire_grid_from_ids_internal <- function(
     )
 
     # Add IDs with proper format and column names
-    formatted_ids <- format_output_ids(chunk_ids, id_format, axis_order, epsg_code)
     for (col_name in names(formatted_ids)) {
-      chunk_obj[[col_name]] <- formatted_ids[[col_name]]
+      chunk_obj[[col_name]] <- formatted_ids[[col_name]][idx]
     }
 
     # Use helper for consistency

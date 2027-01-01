@@ -82,10 +82,11 @@ for large grids requiring labels.
 \code{include_rat = TRUE}.
 }}
 
-\item{build_spatial_index}{Logical. If \code{TRUE} (default), a spatial index is created
-for GPKG/SQLite output. If \code{FALSE}, index creation is skipped. This can speed up
-write performance by 20-70\% for large grids but assumes the user will build the
-index manually later (e.g., in QGIS or via \code{ogr2ogr}) if spatial queries are needed.}
+\item{build_spatial_index}{\code{TRUE} (default) or \code{FALSE}. Only affects GeoPackage
+(\code{.gpkg}) output. \code{FALSE} skips the spatial index, which can speed up writing
+by 20-70\% for large grids. Build the index later, for example in QGIS, if you
+need spatial queries. \code{FALSE} overrides a \code{SPATIAL_INDEX} setting in
+\code{layer_options}; \code{TRUE} leaves such a setting as it is.}
 }
 \description{
 This is a documentation template containing common parameter definitions

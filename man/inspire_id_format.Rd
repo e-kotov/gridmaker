@@ -23,7 +23,8 @@ to the short format}. It can be one of:
 }}
 }
 \value{
-A character vector of the converted INSPIRE IDs.
+A character vector of the converted INSPIRE IDs. Missing and
+malformed IDs give \code{NA}.
 }
 \description{
 This function converts a vector of INSPIRE-compliant grid IDs from their long
@@ -32,6 +33,12 @@ input format and is fully vectorized to handle large inputs efficiently.
 
 The long format is \verb{CRS\{epsg\}RES\{cellsize\}mN\{y\}E\{x\}}. The short format can be
 either \verb{\{cellsize\}N\{y\}E\{x\}} or \verb{\{cellsize\}E\{x\}N\{y\}}.
+}
+\details{
+A short ID leaves out the trailing zeros that the cell size has. A long ID
+whose coordinates do not end in these zeros, such as
+\code{CRS3035RES1000mN2684500E4334000}, has no short form. The function stops
+with an error instead of returning the ID of another place.
 }
 \examples{
 long_ids <- c("CRS3035RES1000mN2684000E4334000", "CRS3035RES10000mN2700000E4400000")

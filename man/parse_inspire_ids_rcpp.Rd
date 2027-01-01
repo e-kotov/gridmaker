@@ -4,14 +4,10 @@
 \alias{parse_inspire_ids_rcpp}
 \title{Parse INSPIRE IDs to Coordinates (C++ Kernel)}
 \usage{
-parse_inspire_ids_rcpp(inspire, is_long, is_short)
+parse_inspire_ids_rcpp(inspire)
 }
 \arguments{
 \item{inspire}{Character vector of IDs}
-
-\item{is_long}{Logical indicator for long IDs}
-
-\item{is_short}{Logical indicator for short IDs}
 }
 \value{
 DataFrame with columns: crs, cellsize, x, y

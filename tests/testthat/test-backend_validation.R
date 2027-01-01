@@ -39,20 +39,14 @@ test_that("vector_grid_backend honors options while validating", {
 
   # Set valid option
   withr::with_options(list(gridmaker.vector_grid_backend = "sfheaders"), {
-    # This might require sfheaders installed to run fully, 
-    # but match.arg validation should pass anyway
-    # We check if it AT LEAST passes match.arg and then might fail on requireNamespace
-    tryCatch({
-      inspire_grid(
-        matrix(c(0, 0, 1000, 1000), 2, 2),
-        cellsize_m = 1000,
-        crs = 3035,
-        vector_grid_backend = "sfheaders"
-      )
-    }, error = function(e) {
-      # If it fails, it should NOT be because of match.arg
-      expect_false(grepl("should be one of", e$message))
-    })
+    skip_if_not_installed("sfheaders")
+    grid <- inspire_grid(
+      matrix(c(0, 0, 1000, 1000), 2, 2, byrow = TRUE),
+      cellsize_m = 1000,
+      crs = 3035,
+      quiet = TRUE
+    )
+    expect_identical(nrow(grid), 1L)
   })
 })
 

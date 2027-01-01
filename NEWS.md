@@ -1,6 +1,13 @@
 # gridmaker 0.1.0
 
 * Initial version with basic grid generation functionality.
+* **Faster vector grids:** `sf_polygons` and INSPIRE IDs are now created in C++. Installing from source therefore needs a compiler. `sfheaders` is optional and only needed for the old polygon code, `vector_grid_backend = "sfheaders"`.
+* **Short IDs from `inspire_id_from_coords()` have changed** for cell sizes that are not a power of ten, such as 250 m, 5 km or 25 km. They now follow the same rule as `inspire_grid()`: the 5 km cell at N 5000, E 10000 is `5kmN5E10`, not `5kmN1E2`. Before, reading such an ID back gave the wrong place. Short IDs saved from the old version have to be created again from the coordinates.
+* `inspire_id_format()` and `inspire_id_to_coords()` accept only complete, well-formed IDs, including negative coordinates. Malformed and missing IDs give `NA` in `inspire_id_format()`. A long ID that has no exact short form is an error.
+* Long IDs need a CRS with an EPSG code. Grids in other projected CRSs can use `id_format = "short"` or `"none"`.
+* Clipped grids are the same in memory, on disk and in parallel. Before, `sf_points` were clipped by point instead of by cell when written to disk or created in parallel, and clipped data frames failed there.
+* New argument `build_spatial_index` to skip the spatial index of GeoPackage files.
+* An existing output file is no longer deleted when the arguments turn out to be invalid.
 * **Performance optimizations based on multi-resolution benchmarks (50m-1000m cell sizes):**
   * Refined adaptive worker scaling: <50k cells use max 4 workers, <500k cells use max 8 workers, <2M cells use max 16 workers. This minimizes parallelization overhead which can reduce performance by up to 50% on small grids.
   * Benchmarks show 8 workers provide optimal performance for most grid sizes (50m-500m cells).

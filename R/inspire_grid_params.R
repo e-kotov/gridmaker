@@ -74,10 +74,11 @@
 #'     \item **NetCDF (.nc), HDF5 (.hdf):** RAT **not supported**. An error is raised if
 #'       `include_rat = TRUE`.
 #'   }
-#' @param build_spatial_index Logical. If `TRUE` (default), a spatial index is created
-#'   for GPKG/SQLite output. If `FALSE`, index creation is skipped. This can speed up
-#'   write performance by 20-70% for large grids but assumes the user will build the
-#'   index manually later (e.g., in QGIS or via `ogr2ogr`) if spatial queries are needed.
+#' @param build_spatial_index `TRUE` (default) or `FALSE`. Only affects GeoPackage
+#'   (`.gpkg`) output. `FALSE` skips the spatial index, which can speed up writing
+#'   by 20-70% for large grids. Build the index later, for example in QGIS, if you
+#'   need spatial queries. `FALSE` overrides a `SPATIAL_INDEX` setting in
+#'   `layer_options`; `TRUE` leaves such a setting as it is.
 #'
 #' @name inspire_grid_params
 #' @keywords internal

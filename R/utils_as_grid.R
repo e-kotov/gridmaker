@@ -83,7 +83,7 @@ cell_polygons <- function(coords, cellsize, crs, vector_grid_backend = "cpp") {
     )))
   }
 
-  if (!requireNamespace("sfheaders", quietly = TRUE)) {
+  if (!.has_sfheaders()) {
     stop(
       "Package 'sfheaders' is required for the legacy R backend. ",
       "Please install it with install.packages('sfheaders')",

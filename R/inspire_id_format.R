@@ -21,7 +21,14 @@
 #'     \item `"EN"` to produce the format `{cellsize}E{x}N{y}`.
 #'   }
 #'
-#' @return A character vector of the converted INSPIRE IDs.
+#' @details
+#' A short ID leaves out the trailing zeros that the cell size has. A long ID
+#' whose coordinates do not end in these zeros, such as
+#' `CRS3035RES1000mN2684500E4334000`, has no short form. The function stops
+#' with an error instead of returning the ID of another place.
+#'
+#' @return A character vector of the converted INSPIRE IDs. Missing and
+#'   malformed IDs give `NA`.
 #' @export
 #'
 #' @examples
@@ -57,18 +64,30 @@ inspire_id_format <- function(ids, crs = 3035, axis_order = "NE") {
     stop("'ids' must be a character vector.", call. = FALSE)
   }
 
-  # 2. Check for mixed formats and determine input type
-  is_long <- startsWith(ids, "CRS")
+  # 2. Check for mixed formats and determine input type. NA stays NA.
+  is_long <- startsWith(ids[!is.na(ids)], "CRS")
+  if (length(is_long) == 0) {
+    return(rep(NA_character_, length(ids)))
+  }
   if (!all(is_long) && any(is_long)) {
     stop(
       "Input contains a mix of long and short INSPIRE ID formats.",
       call. = FALSE
     )
   }
-  is_long_format <- is_long[1]
 
-  # 3. Perform conversion based on format
-  # Delegate to C++ implementation for maximum performance (20x faster than R, takes ~50ms for 100k IDs, vs ~1s in R)
-  axis_order <- match.arg(axis_order, choices = c("NE", "EN"))
-  convert_inspire_ids_rcpp(ids, crs, axis_order)
+  # 3. Convert in C++. Each argument is checked only when it is used.
+  if (is_long[1]) {
+    axis_order <- match.arg(axis_order, choices = c("NE", "EN"))
+    crs <- NA_integer_
+  } else {
+    axis_order <- "NE"
+    if (
+      !is.numeric(crs) || length(crs) != 1 || !is.finite(crs) ||
+        crs < 1 || crs > .Machine$integer.max || crs != round(crs)
+    ) {
+      stop("'crs' must be a single EPSG code, such as 3035.", call. = FALSE)
+    }
+  }
+  convert_inspire_ids_rcpp(ids, as.integer(crs), axis_order)
 }

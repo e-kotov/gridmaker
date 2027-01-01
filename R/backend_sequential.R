@@ -14,6 +14,7 @@ inspire_grid_from_extent_internal <- function(
   include_llc = TRUE,
   point_type = c("centroid", "llc"),
   vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  clipping_target = NULL, # Prepared by the caller when it makes the grid in tiles
   ...
 ) {
   # --- 1. PRE-CHECKS AND HELPERS ---
@@ -29,7 +30,7 @@ inspire_grid_from_extent_internal <- function(
   if (
     output_type == "sf_polygons" &&
       vector_grid_backend == "sfheaders" &&
-      !requireNamespace("sfheaders", quietly = TRUE)
+      !.has_sfheaders()
   ) {
     stop(
       "Package 'sfheaders' is required for the legacy R backend. Please install it.",
@@ -158,24 +159,16 @@ inspire_grid_from_extent_internal <- function(
   }
 
   # --- 5. PREPARE CLIPPING TARGET (needed for both raster and vector) ---
-  clipping_target <- NULL
   if (clip_to_input) {
-    if (!is.null(input_sf)) {
-      target <- if (use_convex_hull) {
-        sf::st_convex_hull(sf::st_union(input_sf))
-      } else {
-        input_sf
-      }
-      if (buffer_m > 0) {
-        target <- sf::st_buffer(target, dist = buffer_m)
-      }
-      clipping_target <- target
-    } else {
-      warning(
-        "Clipping requested but grid_extent is not a spatial object; skipping clip.",
-        call. = FALSE
+    clipping_target <- .get_clipping_target(
+      grid_extent,
+      grid_crs,
+      list(
+        clip_to_input = TRUE,
+        use_convex_hull = use_convex_hull,
+        buffer_m = buffer_m
       )
-    }
+    )
   }
 
   # --- 6. RASTER OUTPUT ---
@@ -264,7 +257,7 @@ inspire_grid_from_extent_internal <- function(
     }
 
     # 4. Clipping
-    if (clip_to_input && !is.null(clipping_target)) {
+    if (!is.null(clipping_target)) {
       # Convert sf clipping_target to SpatVector for terra
       v_target <- terra::vect(clipping_target)
 
@@ -300,7 +293,7 @@ inspire_grid_from_extent_internal <- function(
       
       # Call C++ Wrapper
       # If clipping, SKIP ID generation initially (huge speedup)
-      should_generate_ids_now <- !(clip_to_input && !is.null(clipping_target))
+      should_generate_ids_now <- is.null(clipping_target)
       
       out_obj <- as_inspire_grid_cpp(
         x_llc, 
@@ -314,7 +307,7 @@ inspire_grid_from_extent_internal <- function(
       )
       
       # Clipping (if requested)
-      if (clip_to_input && !is.null(clipping_target)) {
+      if (!is.null(clipping_target)) {
         # Intersect full grid with target
         intersects_list <- sf::st_intersects(out_obj, clipping_target)
         keep_indices <- lengths(intersects_list) > 0

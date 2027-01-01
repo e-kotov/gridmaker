@@ -6,6 +6,29 @@
 
 using namespace Rcpp;
 
+// Largest whole number a double holds exactly (2^53)
+const double MAX_EXACT = 9007199254740992.0;
+
+// Vectors longer than this cannot be the rows of a data frame
+static int checked_length(R_xlen_t n) {
+  if (n > INT_MAX)
+    stop("Too many cells: at most %d are supported in one call.", INT_MAX);
+  return (int)n;
+}
+
+// Lets the user stop a long loop
+static void check_interrupt(int i) {
+  if (i % 65536 == 0)
+    checkUserInterrupt();
+}
+
+// A whole number that can be converted to an integer type without loss
+static long long checked_integer(double value, const char *what) {
+  if (!(std::fabs(value) <= MAX_EXACT) || value != std::floor(value))
+    stop("%s must be whole numbers no larger than 2^53 to build IDs.", what);
+  return (long long)value;
+}
+
 // Helper to update C++ string buffer via snprintf
 // But direct character writing is often faster if structure is known.
 // We stick to snprintf for safety and clarity relative to R's sprintf.
@@ -27,15 +50,15 @@ using namespace Rcpp;
 //'
 //' @return List containing geometry and IDs
 //' @keywords internal
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 List grid_worker_rcpp(NumericVector x_llc, NumericVector y_llc, double cellsize,
                       int epsg, std::string size_lbl, double divider,
                       std::string axis_order, std::string id_format,
                       bool generate_ids = true) {
-  int n = x_llc.size();
+  int n = checked_length(x_llc.size());
 
   // Validation
-  if (y_llc.size() != n) {
+  if (y_llc.size() != x_llc.size()) {
     stop("x_llc and y_llc must be the same length.");
   }
   if (is_true(any(is_na(x_llc))) || is_true(any(is_na(y_llc)))) {
@@ -82,13 +105,15 @@ List grid_worker_rcpp(NumericVector x_llc, NumericVector y_llc, double cellsize,
   char buffer[128];
 
   // Pre-calculate fixed parts if helpful, but snprintf is fast enough.
-  long cs_int = (long)cellsize;
+  long long cs_int =
+      (do_long || do_short) ? checked_integer(cellsize, "Cell sizes") : 0;
 
   // Reusable attribute for sfg (can't share attributes across objects safely in
   // R?) R uses independent attributes for each S3 object usually.
   CharacterVector sfg_class = CharacterVector::create("XY", "POLYGON", "sfg");
 
   for (int i = 0; i < n; i++) {
+    check_interrupt(i);
     double x = x_llc[i];
     double y = y_llc[i];
 
@@ -109,14 +134,16 @@ List grid_worker_rcpp(NumericVector x_llc, NumericVector y_llc, double cellsize,
 
     // --- 2. ID Generation ---
     if (do_long) {
-      snprintf(buffer, sizeof(buffer), "CRS%dRES%ldmN%lldE%lld", epsg, cs_int,
-               (long long)y, (long long)x);
+      long long x_int = checked_integer(x, "Coordinates");
+      long long y_int = checked_integer(y, "Coordinates");
+      snprintf(buffer, sizeof(buffer), "CRS%dRES%lldmN%lldE%lld", epsg, cs_int,
+               y_int, x_int);
       ids_long[i] = buffer;
     }
 
     if (do_short) {
-      long long y_scaled = (long long)(y / divider);
-      long long x_scaled = (long long)(x / divider);
+      long long y_scaled = checked_integer(y / divider, "Coordinates");
+      long long x_scaled = checked_integer(x / divider, "Coordinates");
 
       if (is_ne) {
         snprintf(buffer, sizeof(buffer), "%sN%lldE%lld", size_lbl.c_str(),
@@ -148,15 +175,15 @@ List grid_worker_rcpp(NumericVector x_llc, NumericVector y_llc, double cellsize,
 //'
 //' @return List containing IDs
 //' @keywords internal
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 List generate_ids_rcpp(NumericVector x_llc, NumericVector y_llc,
                        double cellsize, int epsg, std::string size_lbl,
                        double divider, std::string axis_order,
                        std::string id_format) {
-  int n = x_llc.size();
+  int n = checked_length(x_llc.size());
 
   // Validation
-  if (y_llc.size() != n) {
+  if (y_llc.size() != x_llc.size()) {
     stop("x_llc and y_llc must be the same length.");
   }
   if (is_true(any(is_na(x_llc))) || is_true(any(is_na(y_llc)))) {
@@ -178,21 +205,24 @@ List generate_ids_rcpp(NumericVector x_llc, NumericVector y_llc,
   bool is_ne = (axis_order == "NE");
 
   char buffer[128];
-  long cs_int = (long)cellsize;
+  long long cs_int = checked_integer(cellsize, "Cell sizes");
 
   for (int i = 0; i < n; i++) {
+    check_interrupt(i);
     double x = x_llc[i];
     double y = y_llc[i];
 
     if (do_long) {
-      snprintf(buffer, sizeof(buffer), "CRS%dRES%ldmN%lldE%lld", epsg, cs_int,
-               (long long)y, (long long)x);
+      long long x_int = checked_integer(x, "Coordinates");
+      long long y_int = checked_integer(y, "Coordinates");
+      snprintf(buffer, sizeof(buffer), "CRS%dRES%lldmN%lldE%lld", epsg, cs_int,
+               y_int, x_int);
       ids_long[i] = buffer;
     }
 
     if (do_short) {
-      long long y_scaled = (long long)(y / divider);
-      long long x_scaled = (long long)(x / divider);
+      long long y_scaled = checked_integer(y / divider, "Coordinates");
+      long long x_scaled = checked_integer(x / divider, "Coordinates");
 
       if (is_ne) {
         snprintf(buffer, sizeof(buffer), "%sN%lldE%lld", size_lbl.c_str(),
@@ -236,21 +266,20 @@ struct InspireId {
   double y;
 };
 
-// Largest whole number a double holds exactly (2^53)
-const double MAX_EXACT = 9007199254740992.0;
-
 // Reads one or more digits. Fails if there are none, or too many to be exact.
 static bool read_digits(const char *&p, double &out) {
   if (*p < '0' || *p > '9')
     return false;
-  double value = 0;
+  // Counted in whole numbers, so that the limit is checked before rounding
+  const unsigned long long limit = (unsigned long long)MAX_EXACT;
+  unsigned long long value = 0;
   while (*p >= '0' && *p <= '9') {
-    value = value * 10.0 + (*p - '0');
-    if (value > MAX_EXACT)
+    value = value * 10 + (unsigned long long)(*p - '0');
+    if (value > limit)
       return false;
     p++;
   }
-  out = value;
+  out = (double)value;
   return true;
 }
 
@@ -335,10 +364,11 @@ static bool read_short_id(const char *p, InspireId &id) {
 
   // Short IDs drop the trailing zeros of the cell size from the coordinates
   double multiplier = std::pow(10.0, count_trailing_zeros_cpp(id.cellsize));
+  double largest = std::floor(MAX_EXACT / multiplier);
+  if (std::fabs(id.x) > largest || std::fabs(id.y) > largest)
+    return false;
   id.x *= multiplier;
   id.y *= multiplier;
-  if (std::fabs(id.x) > MAX_EXACT || std::fabs(id.y) > MAX_EXACT)
-    return false;
 
   id.crs = NA_INTEGER;
   return true;
@@ -347,14 +377,11 @@ static bool read_short_id(const char *p, InspireId &id) {
 //' Parse INSPIRE IDs to Coordinates (C++ Kernel)
 //'
 //' @param inspire Character vector of IDs
-//' @param is_long Logical indicator for long IDs
-//' @param is_short Logical indicator for short IDs
 //' @return DataFrame with columns: crs, cellsize, x, y
 //' @keywords internal
-// [[Rcpp::export]]
-DataFrame parse_inspire_ids_rcpp(CharacterVector inspire, LogicalVector is_long,
-                                 LogicalVector is_short) {
-  int n = inspire.size();
+// [[Rcpp::export(rng = false)]]
+DataFrame parse_inspire_ids_rcpp(CharacterVector inspire) {
+  int n = checked_length(inspire.size());
 
   // Columns
   IntegerVector crs(n, NA_INTEGER);
@@ -363,6 +390,7 @@ DataFrame parse_inspire_ids_rcpp(CharacterVector inspire, LogicalVector is_long,
   NumericVector y(n, NA_REAL);
 
   for (int i = 0; i < n; i++) {
+    check_interrupt(i);
     SEXP s_sexp = STRING_ELT(inspire, i);
     if (s_sexp == NA_STRING)
       continue;
@@ -371,9 +399,10 @@ DataFrame parse_inspire_ids_rcpp(CharacterVector inspire, LogicalVector is_long,
     // overhead
     const char *s = CHAR(s_sexp);
 
+    const char *start = s;
     InspireId id;
-    bool ok = is_long[i] ? read_long_id(s, id)
-                         : (is_short[i] && read_short_id(s, id));
+    bool ok =
+        read_text(start, "CRS") ? read_long_id(s, id) : read_short_id(s, id);
     if (!ok)
       continue; // All fields stay NA
 
@@ -399,15 +428,16 @@ DataFrame parse_inspire_ids_rcpp(CharacterVector inspire, LogicalVector is_long,
 //' @param axis_order String "NE" or "EN" (used when converting long to short).
 //' @return Character vector of converted IDs.
 //' @keywords internal
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 CharacterVector convert_inspire_ids_rcpp(CharacterVector ids, int crs,
                                          std::string axis_order) {
-  int n = ids.size();
+  int n = checked_length(ids.size());
   CharacterVector out(n);
   char buffer[128];
   bool is_ne = (axis_order == "NE");
 
   for (int i = 0; i < n; i++) {
+    check_interrupt(i);
     if (CharacterVector::is_na(ids[i])) {
       out[i] = NA_STRING;
       continue;
@@ -426,6 +456,12 @@ CharacterVector convert_inspire_ids_rcpp(CharacterVector ids, int crs,
       }
 
       double divisor = std::pow(10.0, count_trailing_zeros_cpp(id.cellsize));
+      if (std::fmod(id.y, divisor) != 0 || std::fmod(id.x, divisor) != 0) {
+        stop("The ID '%s' cannot be written as a short ID without losing its "
+             "location: for this cell size, short IDs only hold coordinates "
+             "that are multiples of %.0f.",
+             s, divisor);
+      }
       long long y_short = (long long)(id.y / divisor);
       long long x_short = (long long)(id.x / divisor);
 
@@ -455,8 +491,8 @@ CharacterVector convert_inspire_ids_rcpp(CharacterVector ids, int crs,
              "IDs.");
       }
 
-      snprintf(buffer, sizeof(buffer), "CRS%dRES%ldmN%lldE%lld", crs,
-               (long)id.cellsize, (long long)id.y, (long long)id.x);
+      snprintf(buffer, sizeof(buffer), "CRS%dRES%lldmN%lldE%lld", crs,
+               (long long)id.cellsize, (long long)id.y, (long long)id.x);
       out[i] = buffer;
     }
   }

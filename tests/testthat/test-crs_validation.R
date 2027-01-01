@@ -38,8 +38,7 @@ test_that("grid_worker_rcpp handles custom CRS (missing EPSG) correctly", {
       axis_order = "NE", id_format = "short", generate_ids = TRUE
     )
   )
-  expect_true(length(res_short$id_short) == 1)
-  expect_true(all(nzchar(res_short$id_short)))
+  expect_identical(res_short$id_short, "100mN100E100")
 
   # 4. Custom CRS (EPSG=NA) + generate_ids=FALSE -> Should PASS
   # No IDs generated, so no CRS string needed.
@@ -88,5 +87,5 @@ test_that("generate_ids_rcpp handles custom CRS (missing EPSG) correctly", {
       axis_order = "NE", id_format = "short"
     )
   )
-  expect_true(length(res$id_short) == 1)
+  expect_identical(res$id_short, "100mN100E100")
 })

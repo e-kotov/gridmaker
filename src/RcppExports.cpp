@@ -15,7 +15,6 @@ List grid_worker_rcpp(NumericVector x_llc, NumericVector y_llc, double cellsize,
 RcppExport SEXP _gridmaker_grid_worker_rcpp(SEXP x_llcSEXP, SEXP y_llcSEXP, SEXP cellsizeSEXP, SEXP epsgSEXP, SEXP size_lblSEXP, SEXP dividerSEXP, SEXP axis_orderSEXP, SEXP id_formatSEXP, SEXP generate_idsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x_llc(x_llcSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type y_llc(y_llcSEXP);
     Rcpp::traits::input_parameter< double >::type cellsize(cellsizeSEXP);
@@ -34,7 +33,6 @@ List generate_ids_rcpp(NumericVector x_llc, NumericVector y_llc, double cellsize
 RcppExport SEXP _gridmaker_generate_ids_rcpp(SEXP x_llcSEXP, SEXP y_llcSEXP, SEXP cellsizeSEXP, SEXP epsgSEXP, SEXP size_lblSEXP, SEXP dividerSEXP, SEXP axis_orderSEXP, SEXP id_formatSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x_llc(x_llcSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type y_llc(y_llcSEXP);
     Rcpp::traits::input_parameter< double >::type cellsize(cellsizeSEXP);
@@ -48,15 +46,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // parse_inspire_ids_rcpp
-DataFrame parse_inspire_ids_rcpp(CharacterVector inspire, LogicalVector is_long, LogicalVector is_short);
-RcppExport SEXP _gridmaker_parse_inspire_ids_rcpp(SEXP inspireSEXP, SEXP is_longSEXP, SEXP is_shortSEXP) {
+DataFrame parse_inspire_ids_rcpp(CharacterVector inspire);
+RcppExport SEXP _gridmaker_parse_inspire_ids_rcpp(SEXP inspireSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< CharacterVector >::type inspire(inspireSEXP);
-    Rcpp::traits::input_parameter< LogicalVector >::type is_long(is_longSEXP);
-    Rcpp::traits::input_parameter< LogicalVector >::type is_short(is_shortSEXP);
-    rcpp_result_gen = Rcpp::wrap(parse_inspire_ids_rcpp(inspire, is_long, is_short));
+    rcpp_result_gen = Rcpp::wrap(parse_inspire_ids_rcpp(inspire));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -65,7 +60,6 @@ CharacterVector convert_inspire_ids_rcpp(CharacterVector ids, int crs, std::stri
 RcppExport SEXP _gridmaker_convert_inspire_ids_rcpp(SEXP idsSEXP, SEXP crsSEXP, SEXP axis_orderSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< CharacterVector >::type ids(idsSEXP);
     Rcpp::traits::input_parameter< int >::type crs(crsSEXP);
     Rcpp::traits::input_parameter< std::string >::type axis_order(axis_orderSEXP);
@@ -77,7 +71,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_gridmaker_grid_worker_rcpp", (DL_FUNC) &_gridmaker_grid_worker_rcpp, 9},
     {"_gridmaker_generate_ids_rcpp", (DL_FUNC) &_gridmaker_generate_ids_rcpp, 8},
-    {"_gridmaker_parse_inspire_ids_rcpp", (DL_FUNC) &_gridmaker_parse_inspire_ids_rcpp, 3},
+    {"_gridmaker_parse_inspire_ids_rcpp", (DL_FUNC) &_gridmaker_parse_inspire_ids_rcpp, 1},
     {"_gridmaker_convert_inspire_ids_rcpp", (DL_FUNC) &_gridmaker_convert_inspire_ids_rcpp, 3},
     {NULL, NULL, 0}
 };

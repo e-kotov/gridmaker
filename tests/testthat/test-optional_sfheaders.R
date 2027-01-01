@@ -1,13 +1,10 @@
 # sfheaders is an optional package. Only the legacy backend may need it.
 
 without_sfheaders <- function(code) {
-  real <- base::requireNamespace
   testthat::with_mocked_bindings(
     code,
-    requireNamespace = function(package, ..., quietly = FALSE) {
-      if (package == "sfheaders") FALSE else real(package, ..., quietly = quietly)
-    },
-    .package = "base"
+    .has_sfheaders = function() FALSE,
+    .package = "gridmaker"
   )
 }
 

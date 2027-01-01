@@ -12,7 +12,9 @@
 #'     {cellsize}E{x}N{y}         # short format (EN order)}
 #'
 #'   The long format always uses meters while the short format aggregates
-#'   cell sizes greater or equal to 1000m to km.
+#'   cell sizes greater or equal to 1000m to km. Coordinates in the short format
+#'   leave out the trailing zeros that the cell size has: the 5 km cell at
+#'   N 3500000, E 4400000 is `5kmN3500E4400`.
 #'
 #' @param coords A list, matrix, or dataframe where the X and Y coordinates are
 #'   either in the columns \code{"x"} and \code{"y"} or in the first and second
@@ -122,6 +124,15 @@ inspire_id_from_coords <- function(
     cellsize_m <- guess_resolution(x, y, tolerance = tolerance, sample = sample)
   }
 
+  if (
+    !is.numeric(cellsize_m) || length(cellsize_m) != 1 ||
+      !is.finite(cellsize_m) || cellsize_m <= 0 ||
+      abs(cellsize_m - round(cellsize_m)) > tolerance
+  ) {
+    stop("'cellsize_m' must be a single positive number of whole metres.", call. = FALSE)
+  }
+  cellsize_m <- round(cellsize_m)
+
   if (!llc) {
     x <- x - cellsize_m / 2
     y <- y - cellsize_m / 2
@@ -131,8 +142,11 @@ inspire_id_from_coords <- function(
     # Validate the new argument
     axis_order <- match.arg(axis_order, choices = c("NE", "EN"))
 
-    x_short <- trunc(x / cellsize_m)
-    y_short <- trunc(y / cellsize_m)
+    # Corner of the cell that holds the point, without the trailing zeros of
+    # the cell size: the same rule as in inspire_grid()
+    divisor <- 10^.tz_count(cellsize_m)
+    x_short <- floor(x / cellsize_m) * cellsize_m / divisor
+    y_short <- floor(y / cellsize_m) * cellsize_m / divisor
     res <- m_to_res(cellsize_m)
 
     # Conditionally format the output string based on axis_order

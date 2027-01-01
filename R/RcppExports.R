@@ -44,12 +44,10 @@ generate_ids_rcpp <- function(x_llc, y_llc, cellsize, epsg, size_lbl, divider, a
 #' Parse INSPIRE IDs to Coordinates (C++ Kernel)
 #'
 #' @param inspire Character vector of IDs
-#' @param is_long Logical indicator for long IDs
-#' @param is_short Logical indicator for short IDs
 #' @return DataFrame with columns: crs, cellsize, x, y
 #' @keywords internal
-parse_inspire_ids_rcpp <- function(inspire, is_long, is_short) {
-    .Call(`_gridmaker_parse_inspire_ids_rcpp`, inspire, is_long, is_short)
+parse_inspire_ids_rcpp <- function(inspire) {
+    .Call(`_gridmaker_parse_inspire_ids_rcpp`, inspire)
 }
 
 #' Convert INSPIRE IDs between long and short formats (C++ Kernel)

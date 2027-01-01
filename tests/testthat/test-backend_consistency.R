@@ -48,7 +48,7 @@ test_that("C++ vs sfheaders consistency for all output types", {
       expect_equal(sf::st_crs(grid_sfh), sf::st_crs(grid_cpp), info = paste("Type:", type))
       # Geometries should be equal (use st_equals for topological check)
       matches <- sf::st_equals(grid_sfh, grid_cpp, sparse = FALSE)
-      expect_true(all(diag(matches)), info = paste("Geometries mismatch for type:", type))
+      expect_identical(matches, diag(4) == 1, info = paste("Geometries mismatch for type:", type))
     }
     
     # LLC consistency (if present)
@@ -91,5 +91,5 @@ test_that("C++ vs sfheaders consistency for different projected CRS", {
   
   # Geometries
   matches <- sf::st_equals(grid_sfh, grid_cpp, sparse = FALSE)
-  expect_true(all(diag(matches)))
+  expect_identical(matches, diag(4) == 1)
 })

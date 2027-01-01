@@ -19,14 +19,13 @@ inspire_id_to_coords <- function(inspire, as_sf = FALSE, crs = NULL) {
 
   # 2. Parse all ID formats into a standardized data frame
   is_long <- startsWith(inspire, "CRS")
-  is_short <- !is_long
-  if (any(is_long) && any(is_short)) {
+  if (any(is_long) && !all(is_long)) {
     warning(
       "Input 'inspire' contains a mix of long and short ID formats.",
       call. = FALSE
     )
   }
-  parsed <- parse_inspire_ids(inspire, is_long, is_short)
+  parsed <- parse_inspire_ids_rcpp(inspire)
 
   # 3. Stop if any IDs were malformed (indicated by NA in any critical field)
   if (any(is.na(parsed$cellsize)) || any(is.na(parsed$x)) || any(is.na(parsed$y))) {
@@ -60,15 +59,6 @@ inspire_id_to_coords <- function(inspire, as_sf = FALSE, crs = NULL) {
 
 
 # --- Helper Functions (Internal, not exported) ---
-
-
-
-#' Parse a vector of INSPIRE IDs (long, short, or mixed)
-#' @noRd
-parse_inspire_ids <- function(inspire, is_long, is_short) {
-  # Use the C++ kernel for parsing (10-20x faster)
-  parse_inspire_ids_rcpp(inspire, is_long, is_short)
-}
 
 #' Determine the final CRS based on user input and parsed data
 #' @noRd

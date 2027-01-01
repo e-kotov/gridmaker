@@ -29,10 +29,10 @@ inspire_grid(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 \method{inspire_grid}{sf}(
@@ -52,10 +52,10 @@ inspire_grid(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 \method{inspire_grid}{sfc}(
@@ -75,10 +75,10 @@ inspire_grid(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 \method{inspire_grid}{bbox}(
@@ -98,10 +98,10 @@ inspire_grid(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 \method{inspire_grid}{numeric}(
@@ -121,10 +121,10 @@ inspire_grid(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 \method{inspire_grid}{matrix}(
@@ -144,10 +144,10 @@ inspire_grid(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 \method{inspire_grid}{character}(
@@ -167,10 +167,10 @@ inspire_grid(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 inspire_grid_from_extent(
@@ -190,10 +190,10 @@ inspire_grid_from_extent(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 inspire_grid_from_ids(
@@ -206,9 +206,9 @@ inspire_grid_from_ids(
   quiet = getOption("gridmaker.quiet", FALSE),
   dsn = NULL,
   layer = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", c("cpp", "sfheaders")),
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 }
 \arguments{
@@ -319,10 +319,6 @@ not specified, it defaults to the file's base name.}
 
 \item{max_memory_gb}{A numeric value. Maximum memory in gigabytes to use for grid creation. Default is \code{NULL}, in which case there is an automatic limit based on \strong{available free system memory} (not total system RAM). Using this argument allows manual override, which is recommended on certain HPC (High Performance Computing) systems where jobs are allocated a fixed amount of memory that is less than the total free memory of the allocated node.}
 
-\item{vector_grid_backend}{Character string. Specifies the backend to use for memory-efficient \code{sf_polygons} generation.
-Options are \code{"cpp"} (default, recommended) for the optimized C++ backend, or \code{"sfheaders"} for the legacy R backend.
-This can also be controlled globally via \code{options(gridmaker.vector_grid_backend = "cpp")}.}
-
 \item{include_rat}{Logical. If \code{TRUE}, generate a Raster Attribute Table (RAT)
 mapping numeric cell IDs to INSPIRE grid ID strings. Default is \code{FALSE}.
 
@@ -343,23 +339,28 @@ for large grids requiring labels.
 \code{include_rat = TRUE}.
 }}
 
-\item{build_spatial_index}{Logical. If \code{TRUE} (default), a spatial index is created
-for GPKG/SQLite output. If \code{FALSE}, index creation is skipped. This can speed up
-write performance by 20-70\% for large grids but assumes the user will build the
-index manually later (e.g., in QGIS or via \code{ogr2ogr}) if spatial queries are needed.}
-
 \item{...}{Additional arguments passed to backend handlers.
 When writing to text files (e.g., .csv, .tsv) via \code{dsn}, these arguments are passed to \code{\link[readr]{write_delim}} (e.g., \code{na = "NA"}, \code{quote = "all"}).
 When writing to spatial files via \code{dsn}, these are passed to \code{\link[sf]{st_write}}.
 For \code{output_type = "spatraster"} writing, these are passed to \code{\link[terra]{writeRaster}}.
 For streaming backends (\code{mirai} or sequential), this can include \code{max_cells_per_chunk} to control memory usage.}
 
+\item{vector_grid_backend}{Character string. Specifies the backend to use for memory-efficient \code{sf_polygons} generation.
+Options are \code{"cpp"} (default, recommended) for the optimized C++ backend, or \code{"sfheaders"} for the legacy R backend.
+This can also be controlled globally via \code{options(gridmaker.vector_grid_backend = "cpp")}.}
+
+\item{build_spatial_index}{\code{TRUE} (default) or \code{FALSE}. Only affects GeoPackage
+(\code{.gpkg}) output. \code{FALSE} skips the spatial index, which can speed up writing
+by 20-70\% for large grids. Build the index later, for example in QGIS, if you
+need spatial queries. \code{FALSE} overrides a \code{SPATIAL_INDEX} setting in
+\code{layer_options}; \code{TRUE} leaves such a setting as it is.}
+
 \item{grid_extent}{The spatial object defining the extent. Can be an \code{sf} object,
 \code{sfc} geometry collection, \code{bbox}, \code{numeric} vector (as c(xmin, ymin, xmax, ymax)),
 or \code{matrix}.}
 
 \item{ids}{A character vector of INSPIRE-compliant grid cell IDs
-(e.g., \code{"CRS3035RES100000mN26E43"}).}
+(e.g., \code{"CRS3035RES100000mN2600000E4300000"}).}
 }
 \value{
 If \code{dsn} is \code{NULL} (the default), an \code{sf} object, \code{data.frame},
@@ -377,7 +378,7 @@ This function acts as a unified interface:
 \item If \code{x} is a character vector (INSPIRE IDs), it reconstructs the grid (calling \code{\link{inspire_grid_from_ids}}).
 }
 
-It combines high performance for large areas (using \code{sfheaders}) with a
+It combines high performance for large areas (using a C++ backend) with a
 flexible and robust set of features for input handling and output formatting,
 including INSPIRE-compliant grid IDs and automatic parallel processing with
 \code{mirai} and \code{future} backends.
@@ -417,9 +418,9 @@ head(nc_grid, 3)
 library(sf)
 
 inspire <- c(
-  "CRS3035RES100000mN26E43", "CRS3035RES100000mN26E44",
-  "CRS3035RES100000mN27E41", "CRS3035RES100000mN27E42",
-  "CRS3035RES100000mN27E43", "CRS3035RES100000mN27E44"
+  "CRS3035RES100000mN2600000E4300000", "CRS3035RES100000mN2600000E4400000",
+  "CRS3035RES100000mN2700000E4100000", "CRS3035RES100000mN2700000E4200000",
+  "CRS3035RES100000mN2700000E4300000", "CRS3035RES100000mN2700000E4400000"
 )
 
 grid <- inspire_grid_from_ids(inspire)

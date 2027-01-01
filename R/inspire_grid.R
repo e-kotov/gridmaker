@@ -8,7 +8,7 @@
 #'   \item If \code{x} is a character vector (INSPIRE IDs), it reconstructs the grid (calling \code{\link{inspire_grid_from_ids}}).
 #' }
 #'
-#' It combines high performance for large areas (using `sfheaders`) with a
+#' It combines high performance for large areas (using a C++ backend) with a
 #' flexible and robust set of features for input handling and output formatting,
 #' including INSPIRE-compliant grid IDs and automatic parallel processing with
 #' `mirai` and `future` backends.
@@ -85,10 +85,10 @@ inspire_grid <- function(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   # Validate output_type early
   valid_output_types <- c("sf_polygons", "sf_points", "dataframe", "spatraster")
@@ -125,10 +125,10 @@ inspire_grid.sf <- function(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -173,10 +173,10 @@ inspire_grid.sfc <- function(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -221,10 +221,10 @@ inspire_grid.bbox <- function(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -269,10 +269,10 @@ inspire_grid.numeric <- function(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -317,10 +317,10 @@ inspire_grid.matrix <- function(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -366,10 +366,10 @@ inspire_grid.character <- function(
   dsn = NULL, # Used
   layer = NULL, # Used
   max_memory_gb = NULL, # Ignored (Sink)
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"), # Used
   include_rat = FALSE, # Ignored (Sink)
-  build_spatial_index = TRUE, # Used
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"), # Used
+  build_spatial_index = TRUE # Used
 ) {
   # 1. Guardrails: Warn if specific ignored arguments are provided
   # Note: We check if they are explicitly non-NULL/TRUE, distinct from defaults
@@ -462,13 +462,14 @@ inspire_grid_from_extent <- function(
   dsn = NULL,
   layer = NULL,
   max_memory_gb = NULL,
-  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
   include_rat = FALSE,
-  build_spatial_index = TRUE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   # --- 1. Validate Arguments ---
   vector_grid_backend <- match.arg(vector_grid_backend, c("cpp", "sfheaders"))
+  .check_flag(build_spatial_index, "build_spatial_index")
   if (is.null(cellsize_m)) {
     stop("Argument 'cellsize_m' is missing, with no default", call. = FALSE)
   }
@@ -493,6 +494,9 @@ inspire_grid_from_extent <- function(
   if (cellsize_m <= 0) {
       stop("Argument 'cellsize_m' must be positive.", call. = FALSE)
   }
+  if (cellsize_m > .Machine$integer.max) {
+      stop("Argument 'cellsize_m' is too large.", call. = FALSE)
+  }
   # Check for integer-likeness (tolerance for floating point arithmetic)
   if (abs(cellsize_m - round(cellsize_m)) > 1e-8) {
       stop(
@@ -503,6 +507,8 @@ inspire_grid_from_extent <- function(
           call. = FALSE
       )
   }
+
+  cellsize_m <- round(cellsize_m)
 
   # If dsn is provided but layer is not, derive from dsn
   if (!is.null(dsn) && is.null(layer)) {

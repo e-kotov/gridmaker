@@ -87,7 +87,9 @@ format.
     {cellsize}E{x}N{y}         # short format (EN order)}
 
 The long format always uses meters while the short format aggregates
-cell sizes greater or equal to 1000m to km.
+cell sizes greater or equal to 1000m to km. Coordinates in the short format
+leave out the trailing zeros that the cell size has: the 5 km cell at
+N 3500000, E 4400000 is \verb{5kmN3500E4400}.
 }
 \examples{
 # Generate IDs from a dataframe

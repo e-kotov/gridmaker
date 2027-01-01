@@ -1,0 +1,124 @@
+# A failed chunk must stop the call. It must never leave an incomplete file
+# behind while reporting success.
+
+grid_bbox <- sf::st_bbox(
+  c(xmin = 0, ymin = 0, xmax = 10000, ymax = 10000),
+  crs = 3035
+)
+
+local_daemons <- function(env = parent.frame()) {
+  skip_on_cran()
+  skip_if_not_installed("mirai")
+  mirai::daemons(2)
+  withr::defer(mirai::daemons(0), envir = env)
+}
+
+# Runs the call and also returns anything printed for the unhandled error
+run <- function(...) {
+  printed <- utils::capture.output(
+    error <- tryCatch(
+      {
+        inspire_grid_from_extent(grid_bbox, 1000, parallel = TRUE, quiet = TRUE, ...)
+        NULL
+      },
+      error = identity
+    ),
+    type = "message"
+  )
+  later::run_now()
+  list(error = error, printed = printed)
+}
+
+test_that("a failed vector write stops with the original error", {
+  local_daemons()
+  dsn <- withr::local_tempfile(fileext = ".gpkg")
+  real <- write_grid_chunk
+  calls <- 0
+  local_mocked_bindings(write_grid_chunk = function(...) {
+    calls <<- calls + 1
+    if (calls == 2) stop("injected write failure")
+    real(...)
+  })
+  result <- run(dsn = dsn)
+  expect_s3_class(result$error, "error")
+  expect_match(conditionMessage(result$error), "injected write failure")
+  expect_match(conditionMessage(result$error), "incomplete")
+  expect_length(result$printed, 0)
+})
+
+test_that("nothing is written after the first failure", {
+  local_daemons()
+  withr::local_options(gridmaker.tile_multiplier = 3)
+  calls <- 0
+  local_mocked_bindings(write_grid_chunk = function(...) {
+    calls <<- calls + 1
+    stop("injected write failure")
+  })
+  result <- run(dsn = withr::local_tempfile(fileext = ".gpkg"))
+  expect_match(conditionMessage(result$error), "injected write failure")
+  expect_equal(calls, 1)
+})
+
+test_that("a failed worker stops a vector write", {
+  local_daemons()
+  # Workers use the function from their own copy of the package
+  mirai::everywhere(
+    utils::assignInNamespace(
+      "inspire_grid_from_extent_internal",
+      function(...) stop("injected worker failure"),
+      "gridmaker"
+    )
+  )[]
+  result <- run(dsn = withr::local_tempfile(fileext = ".gpkg"))
+  expect_s3_class(result$error, "error")
+  expect_match(conditionMessage(result$error), "injected worker failure")
+  expect_length(result$printed, 0)
+})
+
+test_that("a failed worker stops an in-memory grid", {
+  local_daemons()
+  skip_if_not_installed("carrier")
+  skip_if_not_installed("purrr")
+  local_mocked_bindings(
+    # This one is sent to the workers
+    inspire_grid_from_extent_internal = function(...) stop("injected worker failure"),
+    .estimate_grid_memory_gb = function(...) 0
+  )
+  result <- run()
+  expect_s3_class(result$error, "error")
+  expect_match(conditionMessage(result$error), "injected worker failure")
+})
+
+test_that("a failed raster write stops with the original error", {
+  local_daemons()
+  for (failing_call in 1:2) {
+    real <- terra::writeValues
+    calls <- 0
+    local_mocked_bindings(
+      writeValues = function(...) {
+        calls <<- calls + 1
+        if (calls == failing_call) stop("injected raster failure")
+        real(...)
+      },
+      .package = "terra"
+    )
+    result <- run(
+      dsn = withr::local_tempfile(fileext = ".tif"),
+      output_type = "spatraster"
+    )
+    expect_s3_class(result$error, "error")
+    expect_match(conditionMessage(result$error), "injected raster failure")
+    expect_length(result$printed, 0)
+    local_mocked_bindings(writeValues = real, .package = "terra")
+  }
+})
+
+test_that("parallel writes that succeed are complete", {
+  local_daemons()
+  gpkg <- withr::local_tempfile(fileext = ".gpkg")
+  tif <- withr::local_tempfile(fileext = ".tif")
+  expect_null(run(dsn = gpkg)$error)
+  expect_null(run(dsn = tif, output_type = "spatraster")$error)
+  expect_equal(nrow(sf::st_read(gpkg, quiet = TRUE)), 100)
+  expect_equal(as.vector(terra::values(terra::rast(tif))), 1:100)
+})

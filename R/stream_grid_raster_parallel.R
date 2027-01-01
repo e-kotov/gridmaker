@@ -220,6 +220,11 @@ stream_raster_parallel_mirai <- function(
   state$pending_writes <- list() # Buffer for out-of-order chunks
   state$pipeline_finished <- FALSE
   state$pipeline_error <- NULL
+  # Keep the first error. It is raised after the event loop, because an error
+  # thrown inside a promise callback never reaches the caller.
+  record_error <- function(err) {
+    if (is.null(state$pipeline_error)) state$pipeline_error <- err
+  }
   start_time <- Sys.time()
 
   # Helper function to format time
@@ -279,12 +284,17 @@ stream_raster_parallel_mirai <- function(
         )
       },
       chunk_defs = chunk_defs,
-      .promise = function(result) {
+      .promise = list(function(result) {
+        # Nothing more is written once any chunk has failed
+        if (!is.null(state$pipeline_error)) {
+          return(invisible(NULL))
+        }
+
         # Store this chunk in pending writes buffer
         state$pending_writes[[as.character(result$chunk_idx)]] <- result
 
         # Try to write any chunks that are ready (in order)
-        write_pending_chunks()
+        tryCatch(write_pending_chunks(), error = record_error)
 
         # Update progress
         state$chunks_completed <- state$chunks_completed + 1
@@ -323,7 +333,7 @@ stream_raster_parallel_mirai <- function(
           )
           cat(progress_string)
         }
-      }
+      }, record_error)
     )
   )
 
@@ -332,11 +342,13 @@ stream_raster_parallel_mirai <- function(
     all_tasks_promise,
     onFulfilled = function(value) {
       # Flush any remaining pending writes
-      write_pending_chunks()
+      if (is.null(state$pipeline_error)) {
+        tryCatch(write_pending_chunks(), error = record_error)
+      }
       state$pipeline_finished <- TRUE
     },
     onRejected = function(err) {
-      state$pipeline_error <- err
+      record_error(err)
       state$pipeline_finished <- TRUE
     }
   )
@@ -353,10 +365,11 @@ stream_raster_parallel_mirai <- function(
 
   # Handle errors
   if (!is.null(state$pipeline_error)) {
-    terra::writeStop(r_template)
+    try(terra::writeStop(r_template), silent = TRUE)
     stop(
       "Raster streaming failed: ",
-      state$pipeline_error$message,
+      conditionMessage(state$pipeline_error),
+      if (file.exists(dsn)) paste0("\n  The output file is incomplete: ", dsn),
       call. = FALSE
     )
   }

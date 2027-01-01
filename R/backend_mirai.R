@@ -168,6 +168,12 @@ run_parallel_mirai <- function(grid_extent, cellsize_m, crs, dot_args) {
   grid_chunks_promises <- mirai::mirai_map(tile_bboxes, parallel_worker)
   grid_chunks <- grid_chunks_promises[]
 
+  # A failed worker returns an error value instead of a chunk
+  failed <- Filter(mirai::is_error_value, grid_chunks)
+  if (length(failed) > 0) {
+    stop("Grid generation failed: ", as.character(failed[[1]]), call. = FALSE)
+  }
+
   # --- 4. COMBINE (No de-duplication needed) ---
   if (!quiet) {
     message("Combining results...")

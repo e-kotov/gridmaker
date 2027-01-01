@@ -182,11 +182,34 @@ run_parallel_mirai <- function(grid_extent, cellsize_m, crs, dot_args) {
   return(final_grid)
 }
 
+#' Files that some formats write next to the output file
+#' @keywords internal
+#' @noRd
+.side_files <- function(dsn) {
+  dsn <- path.expand(dsn)
+  files <- paste0(dsn, ".aux.xml")
+  endings <- switch(
+    tolower(tools::file_ext(dsn)),
+    shp = c(".shx", ".dbf", ".prj", ".cpg"),
+    img = c(".ige", ".rrd"),
+    character(0)
+  )
+  if (length(endings) > 0) {
+    files <- c(files, paste0(tools::file_path_sans_ext(dsn), endings))
+  }
+  files
+}
+
 #' Remove an output file that could not be completed
 #'
 #' Without `expand = FALSE`, a "*" in the name would also match other files.
+#' @param keep Side files that were there before writing started. They may
+#'   belong to something else.
 #' @keywords internal
 #' @noRd
-.remove_incomplete <- function(dsn) {
-  unlink(path.expand(dsn), expand = FALSE)
+.remove_incomplete <- function(dsn, keep) {
+  unlink(
+    c(path.expand(dsn), setdiff(.side_files(dsn), keep)),
+    expand = FALSE
+  )
 }

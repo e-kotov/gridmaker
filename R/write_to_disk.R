@@ -235,6 +235,7 @@ stream_grid_mirai <- function(
   state$chunks_completed <- 0
   state$pipeline_finished <- FALSE
   state$pipeline_error <- NULL
+  files_before <- Filter(file.exists, .side_files(dsn))
   # Keep the first error. It is raised after the event loop, because an error
   # thrown inside a promise callback never reaches the caller.
   record_error <- function(err) {
@@ -365,7 +366,7 @@ stream_grid_mirai <- function(
     if (!quiet) {
       cat("\n")
     }
-    .remove_incomplete(dsn)
+    .remove_incomplete(dsn, keep = files_before)
     stop(
       "Grid streaming failed: ",
       conditionMessage(state$pipeline_error),

@@ -200,6 +200,7 @@ stream_raster_parallel_mirai <- function(
   gdal_opts <- c("COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_NEEDED")
   datatype <- dot_args$datatype %||% "INT4S"
 
+  files_before <- Filter(file.exists, .side_files(dsn))
   terra::writeStart(
     r_template,
     filename = dsn,
@@ -376,7 +377,7 @@ stream_raster_parallel_mirai <- function(
     if (!state$write_failed) {
       try(terra::writeStop(r_template), silent = TRUE)
     }
-    .remove_incomplete(dsn)
+    .remove_incomplete(dsn, keep = files_before)
     stop(
       "Raster streaming failed: ",
       conditionMessage(state$pipeline_error),

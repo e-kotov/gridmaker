@@ -13,8 +13,6 @@ local_daemons <- function(env = parent.frame()) {
   withr::defer(mirai::daemons(0), envir = env)
 }
 
-real_map <- mirai::mirai_map
-
 # Runs the call and also returns anything printed for the unhandled error
 run <- function(...) {
   printed <- utils::capture.output(
@@ -128,6 +126,7 @@ test_that("a failed raster write stops with the original error", {
 
 test_that("a failed worker stops a raster write", {
   local_daemons()
+  real_map <- mirai::mirai_map
   dsn <- withr::local_tempfile(fileext = ".tif")
   local_mocked_bindings(
     mirai_map = function(.x, .f, ...) {
@@ -174,4 +173,30 @@ test_that("removing an incomplete file does not touch files with similar names",
     expect_false(file.exists(dsn))
   }
   expect_true(all(file.exists(other)))
+})
+
+test_that("a failed Shapefile leaves nothing behind but what was there before", {
+  local_daemons()
+  real <- write_grid_chunk
+  failing_call <- 2
+  calls <- 0
+  local_mocked_bindings(write_grid_chunk = function(...) {
+    calls <<- calls + 1
+    if (calls == failing_call) stop("injected write failure")
+    suppressWarnings(real(...))
+  })
+  folder <- withr::local_tempdir()
+  dsn <- file.path(folder, "grid.shp")
+  result <- run(dsn = dsn, id_format = "short")
+  expect_match(conditionMessage(result$error), "injected write failure")
+  expect_equal(calls, 2)
+  expect_length(list.files(folder), 0)
+
+  # A table of the same name that has nothing to do with the grid
+  writeLines("precious", file.path(folder, "grid.dbf"))
+  failing_call <- 3
+  result <- run(dsn = dsn, id_format = "short")
+  expect_match(conditionMessage(result$error), "injected write failure")
+  expect_identical(list.files(folder), "grid.dbf")
+  expect_identical(readLines(file.path(folder, "grid.dbf")), "precious")
 })

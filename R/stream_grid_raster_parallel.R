@@ -200,7 +200,7 @@ stream_raster_parallel_mirai <- function(
   gdal_opts <- c("COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_NEEDED")
   datatype <- dot_args$datatype %||% "INT4S"
 
-  files_before <- Filter(file.exists, .side_files(dsn))
+  files_before <- .side_files_present(dsn)
   terra::writeStart(
     r_template,
     filename = dsn,

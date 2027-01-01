@@ -200,6 +200,14 @@ run_parallel_mirai <- function(grid_extent, cellsize_m, crs, dot_args) {
   files
 }
 
+#' Side files that are there, also as links whose target is gone
+#' @keywords internal
+#' @noRd
+.side_files_present <- function(dsn) {
+  files <- .side_files(dsn)
+  files[file.exists(files) | !Sys.readlink(files) %in% c("", NA)]
+}
+
 #' Remove an output file that could not be completed
 #'
 #' Without `expand = FALSE`, a "*" in the name would also match other files.

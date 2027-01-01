@@ -224,3 +224,14 @@ test_that("a raster that GDAL could not complete is an error", {
     expect_false(file.exists(dsn), info = step)
   }
 })
+
+test_that("a link that was there before is kept, even if its target is gone", {
+  local_daemons()
+  skip_on_os("windows")
+  local_mocked_bindings(write_grid_chunk = function(...) stop("injected write failure"))
+  folder <- withr::local_tempdir()
+  file.symlink(file.path(folder, "gone"), file.path(folder, "grid.cpg"))
+  result <- run(dsn = file.path(folder, "grid.shp"), id_format = "short")
+  expect_match(conditionMessage(result$error), "injected write failure")
+  expect_identical(list.files(folder), "grid.cpg")
+})

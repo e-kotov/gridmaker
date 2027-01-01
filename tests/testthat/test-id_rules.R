@@ -41,6 +41,10 @@ test_that("direct short IDs equal converted long IDs, also off the usual grid", 
   }
   expect_identical(make(short = TRUE), "5kmN3501E4401")
   expect_identical(inspire_id_format(make(short = FALSE)), make(short = TRUE))
+  # Less than a metre off
+  point <- matrix(c(4400999.75, 3500000.2), 1)
+  expect_identical(make(short = TRUE), "5kmN3500E4401")
+  expect_identical(inspire_id_format(make(short = FALSE)), make(short = TRUE))
 })
 
 test_that("inspire_id_from_coords rejects an impossible cell size", {

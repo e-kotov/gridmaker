@@ -139,6 +139,10 @@ inspire_id_from_coords <- function(
     y <- y - cellsize_m / 2
   }
 
+  # IDs hold whole metres
+  x <- round(x)
+  y <- round(y)
+
   if (short) {
     # Validate the new argument
     axis_order <- match.arg(axis_order, choices = c("NE", "EN"))

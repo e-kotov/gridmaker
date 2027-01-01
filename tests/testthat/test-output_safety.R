@@ -203,3 +203,100 @@ test_that("a grid without cells does not replace an existing file", {
     )
   })
 })
+
+# --- Replacing the old files ---
+
+small_grid <- function(path, size = 5000, ...) {
+  suppressWarnings(inspire_grid(
+    box_3035, size,
+    id_format = "short", dsn = path, parallel = FALSE, quiet = TRUE, ...
+  ))
+}
+
+test_that("files with similar names are not touched", {
+  skip_on_os("windows") # "*" is not allowed in file names there
+  folder <- withr::local_tempdir()
+  others <- file.path(folder, c("comp-mine.gpkg", "comp-mine.gpkg.aux.xml"))
+  file.create(others)
+  path <- file.path(folder, "comp*.gpkg")
+  small_grid(path, 1000)
+  small_grid(path)
+  expect_identical(nrow(sf::st_read(path, quiet = TRUE)), 4L)
+  expect_setequal(
+    list.files(folder, all.files = TRUE, no.. = TRUE),
+    basename(c(others, path))
+  )
+})
+
+test_that("a link is replaced, not the file it points to", {
+  skip_on_os("windows")
+  folder <- withr::local_tempdir()
+  valuable <- file.path(folder, "valuable.gpkg")
+  small_grid(valuable, 1000)
+  before <- tools::md5sum(valuable)
+  alias <- file.path(folder, "alias.gpkg")
+  file.symlink(valuable, alias)
+  small_grid(alias)
+  expect_identical(tools::md5sum(valuable), before)
+  expect_identical(nrow(sf::st_read(alias, quiet = TRUE)), 4L)
+  expect_identical(Sys.readlink(alias), "")
+})
+
+test_that("a folder is never replaced", {
+  folder <- withr::local_tempdir()
+  path <- file.path(folder, "dircase.csv")
+  dir.create(path)
+  writeLines("note", file.path(path, "note.txt"))
+  expect_error(small_grid(path, output_type = "dataframe"), "is a folder")
+  expect_identical(readLines(file.path(path, "note.txt")), "note")
+})
+
+test_that("files that belong together are replaced together or not at all", {
+  for (failing in c("old", "new")) {
+    folder <- withr::local_tempdir()
+    path <- file.path(folder, "grid.shp")
+    small_grid(path, 1000)
+    before <- tools::md5sum(list.files(folder, full.names = TRUE))
+    # One file cannot be moved, as if another program had it open
+    blocked <- if (failing == "old") "old" else basename(folder)
+    testthat::with_mocked_bindings(
+      expect_error(small_grid(path), if (failing == "old") "unchanged" else "old files are in"),
+      .rename_file = function(from, to) {
+        stuck <- basename(from) == "grid.shx" && basename(dirname(to)) == blocked
+        !stuck && file.rename(from, to)
+      }
+    )
+    if (failing == "old") {
+      expect_identical(tools::md5sum(list.files(folder, full.names = TRUE)), before)
+      expect_identical(
+        sort(list.files(folder, all.files = TRUE, no.. = TRUE)),
+        sort(basename(names(before)))
+      )
+    } else {
+      # Here the old file cannot be moved back either, so it has to be kept
+      kept <- list.files(folder, "^grid", recursive = TRUE, all.files = TRUE, full.names = TRUE)
+      expect_true(all(before %in% tools::md5sum(kept)))
+    }
+  }
+})
+
+test_that("a raster that GDAL could not complete is an error", {
+  real <- terra::writeStop
+  local_mocked_bindings(
+    writeStop = function(...) {
+      warning("TIFFAppendToStrip:Write error at scanline 7 (GDAL error 1)")
+      real(...)
+    },
+    .package = "terra"
+  )
+  write_raster <- function(path) {
+    inspire_grid(
+      box_3035, 1000,
+      output_type = "spatraster", dsn = path, parallel = FALSE, quiet = TRUE
+    )
+  }
+  expect_untouched(".tif", write_raster, "could not be written completely")
+  path <- withr::local_tempfile(fileext = ".tif")
+  expect_error(write_raster(path), "could not be written completely")
+  expect_false(file.exists(path))
+})

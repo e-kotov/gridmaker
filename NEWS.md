@@ -6,8 +6,9 @@
 * `inspire_id_format()` and `inspire_id_to_coords()` accept only complete, well-formed IDs, including negative coordinates. Malformed and missing IDs give `NA` in `inspire_id_format()`. A long ID that has no exact short form is an error.
 * Long IDs need a CRS with an EPSG code. Grids in other projected CRSs can use `id_format = "short"` or `"none"`.
 * Clipped grids are the same in memory, on disk and in parallel. Rasters on disk now also transform the input to the CRS of the grid before clipping. Before, `sf_points` were clipped by point instead of by cell when written to disk or created in parallel, and clipped data frames failed there.
+* A raster that could not be written completely is now an error. Before, GDAL's messages were only shown as warnings.
 * New argument `build_spatial_index` to skip the spatial index of GeoPackage files.
-* An existing output file is replaced only when the new one is complete. If anything goes wrong, it stays as it was. While writing, the disk needs room for both files. A grid without cells no longer deletes the existing file but gives an error.
+* An existing output file is replaced only when the new one is complete. If anything goes wrong, it stays as it was. An existing folder is never replaced. While writing, the disk needs room for both files. A grid without cells no longer deletes the existing file but gives an error.
 * **Performance optimizations based on multi-resolution benchmarks (50m-1000m cell sizes):**
   * Refined adaptive worker scaling: <50k cells use max 4 workers, <500k cells use max 8 workers, <2M cells use max 16 workers. This minimizes parallelization overhead which can reduce performance by up to 50% on small grids.
   * Benchmarks show 8 workers provide optimal performance for most grid sizes (50m-500m cells).

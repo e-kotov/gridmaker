@@ -410,7 +410,7 @@ stream_raster_parallel_mirai <- function(
       wopt = list(gdal = gdal_opts)
     )
 
-    on.exit(unlink(temp_masked), add = TRUE)
+    on.exit(unlink(temp_masked, expand = FALSE), add = TRUE)
     if (!file.copy(temp_masked, dsn, overwrite = TRUE)) {
       stop("The clipped raster could not be written to '", dsn, "'.", call. = FALSE)
     }

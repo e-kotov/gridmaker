@@ -782,7 +782,7 @@ write_grid_chunk <- function(
 #'
 #' When `dsn` exists, the new output is written to a temporary folder next to it
 #' and takes its place only when it is complete. If anything fails, even if R
-#' crashes, the existing file is unchanged.
+#' crashes while writing, the existing file is unchanged.
 #'
 #' @param dsn Path of the output file.
 #' @param write A function that writes the output to the path it is given.
@@ -792,67 +792,145 @@ write_grid_chunk <- function(
 .write_safely <- function(dsn, quiet, write) {
   # Nothing to protect. This also covers GDAL paths that are not files.
   if (!file.exists(dsn)) {
-    write(dsn)
+    tryCatch(
+      .stop_on_gdal_error(write(dsn)),
+      gridmaker_incomplete = function(e) {
+        unlink(path.expand(dsn), expand = FALSE)
+        stop(conditionMessage(e), call. = FALSE)
+      }
+    )
     return(invisible(dsn))
+  }
+  if (dir.exists(dsn)) {
+    stop(
+      "'", dsn, "' is a folder. Delete it or choose another output path.",
+      call. = FALSE
+    )
   }
   if (!quiet) {
     message("Output file '", dsn, "' exists and will be overwritten.")
   }
 
-  target <- normalizePath(dsn)
+  # The name itself is not resolved: if it is a link, the link is replaced and
+  # the file it points to is left alone.
+  home <- normalizePath(dirname(dsn))
+  name <- basename(dsn)
   # In the same folder, so that moving the result is quick and cannot fail for
   # lack of space. The file name stays, because some formats store it.
-  folder <- tempfile(".gridmaker-", tmpdir = dirname(target))
-  if (!dir.create(folder, showWarnings = FALSE)) {
+  work <- tempfile(".gridmaker-", tmpdir = home)
+  fresh <- file.path(work, "new")
+  aside <- file.path(work, "old")
+  if (!dir.create(fresh, recursive = TRUE, showWarnings = FALSE)) {
     stop(
-      "Cannot create a temporary folder in '", dirname(target),
+      "Cannot create a temporary folder in '", home,
       "' to replace the existing file safely.",
       call. = FALSE
     )
   }
-  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+  dir.create(aside)
+  keep_work <- FALSE
+  # `expand = FALSE` everywhere: a "*" in a name must not match other files
+  on.exit(
+    if (!keep_work) unlink(work, recursive = TRUE, expand = FALSE),
+    add = TRUE
+  )
 
-  write(file.path(folder, basename(target)))
+  .stop_on_gdal_error(write(file.path(fresh, name)))
 
-  # Some formats have several files. The main one goes first.
-  made <- list.files(folder, all.files = TRUE, no.. = TRUE)
-  if (!basename(target) %in% made) {
+  made <- list.files(fresh, all.files = TRUE, no.. = TRUE)
+  if (!name %in% made) {
     stop(
       "The grid has no cells, so nothing was written. ",
       "The existing file is unchanged: ", dsn,
       call. = FALSE
     )
   }
-  made <- union(basename(target), made)
-  if (dir.exists(target)) {
-    unlink(target, recursive = TRUE)
+
+  # Move the old files aside, then the new ones in. Some formats have several
+  # files that only fit each other, so it is all of them or none.
+  replaced <- union(made, .companion_files(name))
+  replaced <- replaced[file.exists(file.path(home, replaced))]
+  # A link whose target is gone does not "exist", but is in the way
+  replaced <- union(replaced, intersect(made, list.files(home, all.files = TRUE)))
+  move <- function(names, from, to) {
+    done <- character(0)
+    for (file in names) {
+      ok <- .rename_file(file.path(from, file), file.path(to, file))
+      if (!ok) {
+        break
+      }
+      done <- c(done, file)
+    }
+    done
   }
-  move <- function(name) {
-    suppressWarnings(
-      file.rename(file.path(folder, name), file.path(dirname(target), name))
-    )
+  moved_out <- move(replaced, home, aside)
+  moved_in <- if (length(moved_out) == length(replaced)) {
+    move(made, fresh, home)
   }
-  if (!move(made[1])) {
+  if (length(moved_in) < length(made)) {
+    move(moved_in, home, fresh)
+    back <- move(moved_out, aside, home)
+    if (length(back) < length(moved_out)) {
+      keep_work <- TRUE
+      stop(
+        "'", dsn, "' could not be replaced. The old files are in: ", aside,
+        call. = FALSE
+      )
+    }
     stop(
       "The existing file could not be replaced. Is it open in another ",
       "program? It is unchanged: ", dsn,
       call. = FALSE
     )
   }
-  # Indexes and other companions of the old file do not fit the new one
-  companions <- paste0(made[1], c(".aux.xml", "-journal", "-wal", "-shm"))
-  if (tolower(tools::file_ext(target)) == "shp") {
-    companions <- c(
-      companions,
+  invisible(dsn)
+}
+
+#' @keywords internal
+#' @noRd
+.rename_file <- function(from, to) {
+  suppressWarnings(file.rename(from, to))
+}
+
+#' Names of files that belong to an output file and do not fit a new one
+#' @keywords internal
+#' @noRd
+.companion_files <- function(name) {
+  files <- paste0(name, c(".aux.xml", "-journal", "-wal", "-shm"))
+  if (tolower(tools::file_ext(name)) == "shp") {
+    files <- c(
+      files,
       paste0(
-        tools::file_path_sans_ext(made[1]),
-        c(".qix", ".sbn", ".sbx", ".cpg", ".qpj")
+        tools::file_path_sans_ext(name),
+        c(".shx", ".dbf", ".prj", ".cpg", ".qpj", ".qix", ".sbn", ".sbx")
       )
     )
   }
-  unlink(file.path(dirname(target), setdiff(companions, made)))
-  if (!all(vapply(made[-1], move, logical(1)))) {
-    stop("Some files that belong to '", dsn, "' could not be replaced.", call. = FALSE)
+  files
+}
+
+#' Turn errors that GDAL reports through terra into R errors
+#'
+#' terra only warns when a part of a raster cannot be written, for example on a
+#' full disk. The file then lacks data although the call seems to succeed.
+#' @keywords internal
+#' @noRd
+.stop_on_gdal_error <- function(code) {
+  seen <- new.env(parent = emptyenv())
+  value <- withCallingHandlers(
+    code,
+    warning = function(w) {
+      if (grepl("(GDAL error ", conditionMessage(w), fixed = TRUE)) {
+        seen$first <- seen$first %||% conditionMessage(w)
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
+  if (!is.null(seen$first)) {
+    stop(errorCondition(
+      paste0("The output could not be written completely: ", seen$first),
+      class = "gridmaker_incomplete"
+    ))
   }
-  invisible(dsn)
+  invisible(value)
 }

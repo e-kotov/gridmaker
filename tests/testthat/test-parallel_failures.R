@@ -113,8 +113,13 @@ test_that("a failed raster write stops with the original error", {
     dsn <- withr::local_tempfile(fileext = ".tif")
     result <- run(dsn = dsn, output_type = "spatraster")
     expect_false(finished)
-    expect_false(file.exists(dsn))
     expect_s3_class(result$error, "error")
+    # Windows cannot delete the file, because terra still has it open
+    if (.Platform$OS.type == "windows" && file.exists(dsn)) {
+      expect_match(conditionMessage(result$error), "after R has quit")
+    } else {
+      expect_false(file.exists(dsn))
+    }
     expect_match(conditionMessage(result$error), "injected raster failure")
     expect_length(result$printed, 0)
     local_mocked_bindings(writeValues = real, .package = "terra")

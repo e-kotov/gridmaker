@@ -371,17 +371,21 @@ stream_raster_parallel_mirai <- function(
   # Handle errors
   if (!is.null(state$pipeline_error)) {
     # After a failed write, for example on a full disk, terra's writeStop()
-    # crashes R. Dropping the object closes the file without that.
+    # crashes R. Without it terra keeps the file open until R quits, and
+    # Windows cannot delete an open file.
     if (!state$write_failed) {
       try(terra::writeStop(r_template), silent = TRUE)
     }
-    rm(r_template)
-    gc()
     unlink(dsn)
     stop(
       "Raster streaming failed: ",
       conditionMessage(state$pipeline_error),
-      if (file.exists(dsn)) "\n  The incomplete output file could not be removed.",
+      if (file.exists(dsn)) {
+        paste0(
+          "\n  The incomplete output file can only be deleted after R has quit: ",
+          dsn
+        )
+      },
       call. = FALSE
     )
   }

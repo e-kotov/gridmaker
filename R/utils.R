@@ -883,12 +883,12 @@ write_grid_chunk <- function(
 
   # Move the old files aside, then the new ones in. Some formats have several
   # files that only fit each other, so it is all of them or none.
-  # Names are compared as well, because a link whose target is gone does not
-  # "exist". On some systems "Grid.shp" exists under the name "grid.shp".
+  # A link whose target is gone does not "exist", but is there as well.
   candidates <- union(made, .companion_files(name))
   there <- file.path(home, candidates)
   replaced <- candidates[
-    (file.exists(there) | candidates %in% files_in(home)) & !dir.exists(there)
+    (file.exists(there) | !Sys.readlink(there) %in% c("", NA)) &
+      !dir.exists(there)
   ]
   swapping <- TRUE
   finished <- move(replaced, home, aside) && move(made, fresh, home)
@@ -918,8 +918,12 @@ write_grid_chunk <- function(
 #' @keywords internal
 #' @noRd
 .companion_files <- function(name) {
-  files <- paste0(name, c(".aux.xml", "-journal", "-wal", "-shm"))
-  if (tolower(tools::file_ext(name)) == "shp") {
+  ext <- tolower(tools::file_ext(name))
+  files <- paste0(name, ".aux.xml")
+  if (ext %in% c("gpkg", "sqlite")) {
+    files <- c(files, paste0(name, c("-journal", "-wal", "-shm")))
+  }
+  if (ext == "shp") {
     files <- c(
       files,
       paste0(

@@ -402,3 +402,38 @@ test_that("a name that differs only in case is the same file on some systems", {
   expect_identical(nrow(sf::st_read(file.path(folder, "GRID.shp"), quiet = TRUE)), 4L)
   expect_length(list.files(folder), length(before))
 })
+
+test_that("a file is only replaced if it belongs to the output format", {
+  folder <- withr::local_tempdir()
+  for (name in c("grid.csv", "grid.gpkg")) {
+    path <- file.path(folder, name)
+    type <- if (name == "grid.csv") "dataframe" else "sf_polygons"
+    small_grid(path, 1000, output_type = type)
+    writeLines("other", paste0(path, "-wal"))
+    small_grid(path, output_type = type)
+  }
+  # Only a database has such a file, and an old one would damage the new one
+  expect_setequal(list.files(folder), c("grid.csv", "grid.csv-wal", "grid.gpkg"))
+})
+
+test_that("a link whose target is gone comes back after a failure", {
+  skip_on_os("windows")
+  folder <- withr::local_tempdir()
+  path <- file.path(folder, "grid.shp")
+  writeLines("old", path)
+  # Where case does not matter, this is the same name as "grid.dbf"
+  other_case <- file.exists(file.path(folder, "GRID.shp"))
+  link <- file.path(folder, if (other_case) "Grid.DBF" else "grid.dbf")
+  file.symlink("gone", link)
+  testthat::with_mocked_bindings(
+    expect_error(small_grid(path), "unchanged"),
+    .rename_file = function(from, to) {
+      # The new table is in place when this one fails
+      blocked <- basename(dirname(from)) == "new" && basename(from) == "grid.shx"
+      !blocked && file.rename(from, to)
+    }
+  )
+  expect_identical(readLines(path), "old")
+  expect_identical(Sys.readlink(link), "gone")
+  expect_length(list.files(folder, all.files = TRUE, no.. = TRUE), 2)
+})

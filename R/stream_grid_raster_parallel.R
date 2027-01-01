@@ -90,12 +90,17 @@ stream_raster_parallel_mirai <- function(
   # --- 1. SETUP ---
   # Save and restore terra options on exit
   old_opts <- terra::terraOptions(print = FALSE)
-  on.exit({
-    # Only restore options that are safe to restore
-    restore_opts <- old_opts[names(old_opts) %in%
-      c("memfrac", "memmax", "memmin", "todisk", "tempdir")]
-    do.call(terra::terraOptions, restore_opts)
-  }, add = TRUE)
+  on.exit(
+    {
+      # Only restore options that are safe to restore
+      restore_opts <- old_opts[
+        names(old_opts) %in%
+          c("memfrac", "memmax", "memmin", "todisk", "tempdir")
+      ]
+      do.call(terra::terraOptions, restore_opts)
+    },
+    add = TRUE
+  )
 
   # Configure for streaming (always write to disk)
   terra::terraOptions(todisk = TRUE)
@@ -208,12 +213,14 @@ stream_raster_parallel_mirai <- function(
   # writes buffer that holds out-of-order chunks until their turn.
 
   # Track state
-  chunks_completed <- 0
-  next_chunk_to_write <- 1
-  pending_writes <- list() # Buffer for out-of-order chunks
+  # The callbacks below update this environment as chunks arrive
+  state <- new.env(parent = emptyenv())
+  state$chunks_completed <- 0
+  state$next_chunk_to_write <- 1
+  state$pending_writes <- list() # Buffer for out-of-order chunks
+  state$pipeline_finished <- FALSE
+  state$pipeline_error <- NULL
   start_time <- Sys.time()
-  pipeline_finished <- FALSE
-  pipeline_error <- NULL
 
   # Helper function to format time
   format_time_eta <- function(seconds) {
@@ -231,9 +238,11 @@ stream_raster_parallel_mirai <- function(
 
   # Function to write pending chunks in order
   write_pending_chunks <- function() {
-    while (!is.null(pending_writes[[as.character(next_chunk_to_write)]])) {
-      chunk <- pending_writes[[as.character(next_chunk_to_write)]]
-      pending_writes[[as.character(next_chunk_to_write)]] <<- NULL
+    while (
+      !is.null(state$pending_writes[[as.character(state$next_chunk_to_write)]])
+    ) {
+      chunk <- state$pending_writes[[as.character(state$next_chunk_to_write)]]
+      state$pending_writes[[as.character(state$next_chunk_to_write)]] <- NULL
 
       terra::writeValues(
         r_template,
@@ -242,7 +251,7 @@ stream_raster_parallel_mirai <- function(
         nrows = chunk$nrows
       )
 
-      next_chunk_to_write <<- next_chunk_to_write + 1
+      state$next_chunk_to_write <- state$next_chunk_to_write + 1
     }
   }
 
@@ -272,29 +281,29 @@ stream_raster_parallel_mirai <- function(
       chunk_defs = chunk_defs,
       .promise = function(result) {
         # Store this chunk in pending writes buffer
-        pending_writes[[as.character(result$chunk_idx)]] <<- result
+        state$pending_writes[[as.character(result$chunk_idx)]] <- result
 
         # Try to write any chunks that are ready (in order)
         write_pending_chunks()
 
         # Update progress
-        chunks_completed <<- chunks_completed + 1
+        state$chunks_completed <- state$chunks_completed + 1
         if (!quiet) {
           time_elapsed_s <- as.numeric(difftime(
             Sys.time(),
             start_time,
             units = "secs"
           ))
-          eta_str <- if (chunks_completed > 1 && time_elapsed_s > 0) {
-            chunks_per_second <- chunks_completed / time_elapsed_s
-            chunks_remaining <- num_chunks - chunks_completed
+          eta_str <- if (state$chunks_completed > 1 && time_elapsed_s > 0) {
+            chunks_per_second <- state$chunks_completed / time_elapsed_s
+            chunks_remaining <- num_chunks - state$chunks_completed
             eta_seconds <- chunks_remaining / chunks_per_second
             format_time_eta(eta_seconds)
           } else {
             "..."
           }
 
-          percent <- floor((chunks_completed / num_chunks) * 100)
+          percent <- floor((state$chunks_completed / num_chunks) * 100)
           bar_width <- 30
           done_width <- round(percent / 100 * bar_width)
           bar <- paste0(
@@ -308,7 +317,7 @@ stream_raster_parallel_mirai <- function(
             "\rWriting chunks: %s %3d%% (%d/%d) | ETA: %-8s",
             bar,
             percent,
-            chunks_completed,
+            state$chunks_completed,
             num_chunks,
             eta_str
           )
@@ -324,11 +333,11 @@ stream_raster_parallel_mirai <- function(
     onFulfilled = function(value) {
       # Flush any remaining pending writes
       write_pending_chunks()
-      pipeline_finished <<- TRUE
+      state$pipeline_finished <- TRUE
     },
     onRejected = function(err) {
-      pipeline_error <<- err
-      pipeline_finished <<- TRUE
+      state$pipeline_error <- err
+      state$pipeline_finished <- TRUE
     }
   )
 
@@ -337,15 +346,19 @@ stream_raster_parallel_mirai <- function(
     message("Starting async raster streaming pipeline...")
   }
 
-  while (!pipeline_finished) {
+  while (!state$pipeline_finished) {
     later::run_now()
     Sys.sleep(0.05)
   }
 
   # Handle errors
-  if (!is.null(pipeline_error)) {
+  if (!is.null(state$pipeline_error)) {
     terra::writeStop(r_template)
-    stop("Raster streaming failed: ", pipeline_error$message, call. = FALSE)
+    stop(
+      "Raster streaming failed: ",
+      state$pipeline_error$message,
+      call. = FALSE
+    )
   }
 
   # --- 8. FINALIZE ---

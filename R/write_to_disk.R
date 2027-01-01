@@ -228,9 +228,12 @@ stream_grid_mirai <- function(
   }
 
   # --- 4. THE ASYNCHRONOUS PIPELINE with mirai ---
-  writer_promise_chain <- promises::promise_resolve(TRUE)
-  is_first_chunk <- TRUE
-  chunks_completed <- 0
+  # The callbacks below update this environment as chunks arrive
+  state <- new.env(parent = emptyenv())
+  state$writer_promise_chain <- promises::promise_resolve(TRUE)
+  state$is_first_chunk <- TRUE
+  state$chunks_completed <- 0
+  state$pipeline_finished <- FALSE
   start_time <- Sys.time()
 
   all_tasks_queued_promise <- promises::as.promise(
@@ -254,28 +257,30 @@ stream_grid_mirai <- function(
       as_inspire_grid_points = as_inspire_grid_points,
       as_inspire_grid_coordinates = as_inspire_grid_coordinates,
       .promise = function(chunk) {
-        writer_promise_chain <<- promises::then(
-          writer_promise_chain,
+        state$writer_promise_chain <- promises::then(
+          state$writer_promise_chain,
           function(value) {
             if (!is.null(chunk)) {
               if (!quiet) {
-                chunks_completed <<- chunks_completed + 1
+                state$chunks_completed <- state$chunks_completed + 1
 
                 time_elapsed_s <- as.numeric(difftime(
                   Sys.time(),
                   start_time,
                   units = "secs"
                 ))
-                eta_str <- if (chunks_completed > 1 && time_elapsed_s > 0) {
-                  chunks_per_second <- chunks_completed / time_elapsed_s
-                  chunks_remaining <- num_tiles - chunks_completed
+                eta_str <- if (
+                  state$chunks_completed > 1 && time_elapsed_s > 0
+                ) {
+                  chunks_per_second <- state$chunks_completed / time_elapsed_s
+                  chunks_remaining <- num_tiles - state$chunks_completed
                   eta_seconds <- chunks_remaining / chunks_per_second
                   format_time_eta(eta_seconds)
                 } else {
                   "..."
                 }
 
-                percent <- floor((chunks_completed / num_tiles) * 100)
+                percent <- floor((state$chunks_completed / num_tiles) * 100)
                 bar_width <- 30
                 done_width <- round(percent / 100 * bar_width)
                 bar <- paste0(
@@ -289,7 +294,7 @@ stream_grid_mirai <- function(
                   "\rWriting chunks: %s %3d%% (%d/%d) | ETA: %-8s",
                   bar,
                   percent,
-                  chunks_completed,
+                  state$chunks_completed,
                   num_tiles,
                   eta_str
                 )
@@ -302,7 +307,7 @@ stream_grid_mirai <- function(
                   chunk = chunk,
                   dsn = dsn,
                   layer = layer,
-                  append = !is_first_chunk,
+                  append = !state$is_first_chunk,
                   quiet = TRUE
                 ),
                 dot_args # Pass all additional args provided by user
@@ -310,7 +315,7 @@ stream_grid_mirai <- function(
 
               do.call(write_grid_chunk, write_args)
 
-              if (is_first_chunk) is_first_chunk <<- FALSE
+              if (state$is_first_chunk) state$is_first_chunk <- FALSE
             }
           }
         )
@@ -321,24 +326,23 @@ stream_grid_mirai <- function(
   final_promise <- promises::`%...>%`(
     all_tasks_queued_promise,
     (function(...) {
-      writer_promise_chain
+      state$writer_promise_chain
     })
   )
 
-  pipeline_finished <- FALSE
   promises::then(
     final_promise,
     onFulfilled = function(value) {
       if (!quiet) {
         cat("\nGrid streaming complete.\n")
       }
-      pipeline_finished <<- TRUE
+      state$pipeline_finished <- TRUE
     },
     onRejected = function(err) {
       if (!quiet) {
         cat("\n")
       }
-      pipeline_finished <<- TRUE
+      state$pipeline_finished <- TRUE
       stop("Grid streaming failed: ", err$message, call. = FALSE)
     }
   )
@@ -347,7 +351,7 @@ stream_grid_mirai <- function(
   if (!quiet) {
     message("Starting asynchronous generation and writing pipeline...")
   }
-  while (!pipeline_finished) {
+  while (!state$pipeline_finished) {
     later::run_now()
     Sys.sleep(0.1)
   }

@@ -376,7 +376,7 @@ stream_raster_parallel_mirai <- function(
     if (!state$write_failed) {
       try(terra::writeStop(r_template), silent = TRUE)
     }
-    unlink(dsn)
+    .remove_incomplete(dsn)
     stop(
       "Raster streaming failed: ",
       conditionMessage(state$pipeline_error),

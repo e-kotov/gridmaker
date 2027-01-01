@@ -181,3 +181,12 @@ run_parallel_mirai <- function(grid_extent, cellsize_m, crs, dot_args) {
   final_grid <- do.call(rbind, purrr::compact(grid_chunks))
   return(final_grid)
 }
+
+#' Remove an output file that could not be completed
+#'
+#' Without `expand = FALSE`, a "*" in the name would also match other files.
+#' @keywords internal
+#' @noRd
+.remove_incomplete <- function(dsn) {
+  unlink(path.expand(dsn), expand = FALSE)
+}

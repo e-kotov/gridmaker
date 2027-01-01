@@ -149,3 +149,29 @@ test_that("parallel writes that succeed are complete", {
   expect_equal(nrow(sf::st_read(gpkg, quiet = TRUE)), 100)
   expect_equal(as.vector(terra::values(terra::rast(tif))), 1:100)
 })
+
+test_that("removing an incomplete file does not touch files with similar names", {
+  local_daemons()
+  skip_on_os("windows") # "*" is not allowed in file names there
+  folder <- withr::local_tempdir()
+  other <- file.path(folder, c("wild-precious.csv", "wild-precious.tif"))
+  file.create(other)
+  real <- write_grid_chunk
+  calls <- 0
+  local_mocked_bindings(write_grid_chunk = function(...) {
+    calls <<- calls + 1
+    if (calls == 2) stop("injected write failure")
+    real(...)
+  })
+  local_mocked_bindings(
+    writeValues = function(...) stop("injected write failure"),
+    .package = "terra"
+  )
+  for (type in c("dataframe", "spatraster")) {
+    dsn <- file.path(folder, if (type == "dataframe") "wild*.csv" else "wild*.tif")
+    result <- run(dsn = dsn, output_type = type)
+    expect_match(conditionMessage(result$error), "injected write failure")
+    expect_false(file.exists(dsn))
+  }
+  expect_true(all(file.exists(other)))
+})

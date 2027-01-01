@@ -365,7 +365,7 @@ stream_grid_mirai <- function(
     if (!quiet) {
       cat("\n")
     }
-    unlink(dsn, recursive = TRUE)
+    .remove_incomplete(dsn)
     stop(
       "Grid streaming failed: ",
       conditionMessage(state$pipeline_error),

@@ -225,6 +225,11 @@ stream_raster_parallel_mirai <- function(
   record_error <- function(err) {
     if (is.null(state$pipeline_error)) state$pipeline_error <- err
   }
+  state$write_failed <- FALSE
+  record_write_error <- function(err) {
+    state$write_failed <- TRUE
+    record_error(err)
+  }
   start_time <- Sys.time()
 
   # Helper function to format time
@@ -294,7 +299,7 @@ stream_raster_parallel_mirai <- function(
         state$pending_writes[[as.character(result$chunk_idx)]] <- result
 
         # Try to write any chunks that are ready (in order)
-        tryCatch(write_pending_chunks(), error = record_error)
+        tryCatch(write_pending_chunks(), error = record_write_error)
 
         # Update progress
         state$chunks_completed <- state$chunks_completed + 1
@@ -343,7 +348,7 @@ stream_raster_parallel_mirai <- function(
     onFulfilled = function(value) {
       # Flush any remaining pending writes
       if (is.null(state$pipeline_error)) {
-        tryCatch(write_pending_chunks(), error = record_error)
+        tryCatch(write_pending_chunks(), error = record_write_error)
       }
       state$pipeline_finished <- TRUE
     },
@@ -365,11 +370,18 @@ stream_raster_parallel_mirai <- function(
 
   # Handle errors
   if (!is.null(state$pipeline_error)) {
-    try(terra::writeStop(r_template), silent = TRUE)
+    # After a failed write, for example on a full disk, terra's writeStop()
+    # crashes R. Dropping the object closes the file without that.
+    if (!state$write_failed) {
+      try(terra::writeStop(r_template), silent = TRUE)
+    }
+    rm(r_template)
+    gc()
+    unlink(dsn)
     stop(
       "Raster streaming failed: ",
       conditionMessage(state$pipeline_error),
-      if (file.exists(dsn)) paste0("\n  The output file is incomplete: ", dsn),
+      if (file.exists(dsn)) "\n  The incomplete output file could not be removed.",
       call. = FALSE
     )
   }

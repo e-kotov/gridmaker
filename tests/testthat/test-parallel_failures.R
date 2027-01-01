@@ -13,6 +13,8 @@ local_daemons <- function(env = parent.frame()) {
   withr::defer(mirai::daemons(0), envir = env)
 }
 
+real_map <- mirai::mirai_map
+
 # Runs the call and also returns anything printed for the unhandled error
 run <- function(...) {
   printed <- utils::capture.output(
@@ -42,7 +44,7 @@ test_that("a failed vector write stops with the original error", {
   result <- run(dsn = dsn)
   expect_s3_class(result$error, "error")
   expect_match(conditionMessage(result$error), "injected write failure")
-  expect_match(conditionMessage(result$error), "incomplete")
+  expect_false(file.exists(dsn))
   expect_length(result$printed, 0)
 })
 
@@ -102,15 +104,35 @@ test_that("a failed raster write stops with the original error", {
       },
       .package = "terra"
     )
-    result <- run(
-      dsn = withr::local_tempfile(fileext = ".tif"),
-      output_type = "spatraster"
+    # terra crashes R when a file is finished after a write has failed
+    finished <- FALSE
+    local_mocked_bindings(
+      writeStop = function(...) finished <<- TRUE,
+      .package = "terra"
     )
+    dsn <- withr::local_tempfile(fileext = ".tif")
+    result <- run(dsn = dsn, output_type = "spatraster")
+    expect_false(finished)
+    expect_false(file.exists(dsn))
     expect_s3_class(result$error, "error")
     expect_match(conditionMessage(result$error), "injected raster failure")
     expect_length(result$printed, 0)
     local_mocked_bindings(writeValues = real, .package = "terra")
   }
+})
+
+test_that("a failed worker stops a raster write", {
+  local_daemons()
+  dsn <- withr::local_tempfile(fileext = ".tif")
+  local_mocked_bindings(
+    mirai_map = function(.x, .f, ...) {
+      real_map(.x, function(...) stop("injected worker failure"), ...)
+    },
+    .package = "mirai"
+  )
+  result <- run(dsn = dsn, output_type = "spatraster")
+  expect_match(conditionMessage(result$error), "injected worker failure")
+  expect_false(file.exists(dsn))
 })
 
 test_that("parallel writes that succeed are complete", {

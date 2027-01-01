@@ -365,10 +365,11 @@ stream_grid_mirai <- function(
     if (!quiet) {
       cat("\n")
     }
+    unlink(dsn, recursive = TRUE)
     stop(
       "Grid streaming failed: ",
       conditionMessage(state$pipeline_error),
-      if (file.exists(dsn)) paste0("\n  The output file is incomplete: ", dsn),
+      if (file.exists(dsn)) "\n  The incomplete output file could not be removed.",
       call. = FALSE
     )
   }

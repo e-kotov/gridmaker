@@ -14,6 +14,7 @@ expect_file_survives <- function(..., pattern) {
 }
 
 test_that("an existing file survives a CRS that cannot have long IDs", {
+  skip_if_not_installed("readr")
   box <- sf::st_bbox(
     c(xmin = 0, ymin = 0, xmax = 3000, ymax = 3000),
     crs = no_epsg
@@ -22,11 +23,13 @@ test_that("an existing file survives a CRS that cannot have long IDs", {
 })
 
 test_that("an existing file survives a longitude/latitude CRS", {
+  skip_if_not_installed("readr")
   box <- sf::st_bbox(c(xmin = 0, ymin = 0, xmax = 1, ymax = 1), crs = 4326)
   expect_file_survives(box, cellsize_m = 1000, parallel = FALSE, pattern = "projected")
 })
 
 test_that("an existing file survives a CRS error with parallel workers", {
+  skip_if_not_installed("readr")
   skip_if_not_installed("mirai")
   skip_on_cran()
   mirai::daemons(2)
@@ -39,6 +42,7 @@ test_that("an existing file survives a CRS error with parallel workers", {
 })
 
 test_that("an existing file survives IDs that have no short form", {
+  skip_if_not_installed("readr")
   ids <- c("CRS3035RES1000mN2684000E4334000", "CRS3035RES1000mN2684500E4334000")
   path <- withr::local_tempfile(fileext = ".csv")
   writeLines("precious", path)
@@ -83,6 +87,7 @@ expect_untouched <- function(ext, code, pattern = NULL) {
 }
 
 test_that("an existing file survives arguments that fail while writing", {
+  skip_if_not_installed("readr")
   expect_untouched(".csv", function(path) {
     inspire_grid(
       box_3035, 1000,
@@ -112,6 +117,7 @@ test_that("an existing file survives arguments that fail while writing", {
 })
 
 test_that("an existing file survives a failure halfway", {
+  skip_if_not_installed("readr")
   withr::local_options(gridmaker.tile_multiplier = 3)
   real <- write_grid_chunk
   calls <- 0
@@ -185,6 +191,7 @@ test_that("a successful write replaces the whole file", {
 })
 
 test_that("a grid without cells does not replace an existing file", {
+  skip_if_not_installed("readr")
   # Nothing of the input is left, so every cell is clipped away
   empty <- sf::st_sf(geometry = sf::st_sfc(
     sf::st_multipoint(rbind(c(4000000, 3000000), c(4010000, 3010000))),
@@ -243,6 +250,7 @@ test_that("a link is replaced, not the file it points to", {
 })
 
 test_that("a folder is never replaced", {
+  skip_if_not_installed("readr")
   folder <- withr::local_tempdir()
   path <- file.path(folder, "dircase.csv")
   dir.create(path)
@@ -310,6 +318,7 @@ test_that("a raster that GDAL could not complete is an error", {
 })
 
 test_that("a folder that is named like a companion file is not touched", {
+  skip_if_not_installed("readr")
   cases <- list(
     c("collides.csv", "collides.csv-wal", "dataframe"),
     c("collides.tif", "collides.tif.aux.xml", "spatraster"),
@@ -404,6 +413,7 @@ test_that("a name that differs only in case is the same file on some systems", {
 })
 
 test_that("a file is only replaced if it belongs to the output format", {
+  skip_if_not_installed("readr")
   folder <- withr::local_tempdir()
   for (name in c("grid.csv", "grid.gpkg")) {
     path <- file.path(folder, name)

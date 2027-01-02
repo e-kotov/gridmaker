@@ -50,6 +50,7 @@ test_that("clipping in memory keeps exactly the cells that touch the input", {
 })
 
 test_that("clipping while writing to disk keeps the same cells", {
+  skip_if_not_installed("readr")
   for (type in c("sf_points", "sf_polygons", "dataframe")) {
     path <- withr::local_tempfile(
       fileext = if (type == "dataframe") ".csv" else ".gpkg"
@@ -65,6 +66,7 @@ test_that("clipping while writing to disk keeps the same cells", {
 })
 
 test_that("clipping with parallel workers keeps the same cells", {
+  skip_if_not_installed("readr")
   skip_if_not_installed("mirai")
   skip_on_cran()
   mirai::daemons(2)

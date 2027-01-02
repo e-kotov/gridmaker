@@ -1,18 +1,18 @@
 name: pkgcheck
 
-# A new run replaces a running one for the same branch. The event is part of the
-# group, so that checks of pull requests do not cancel a run for main.
+# A new run replaces a running one of the same kind. Runs that follow the check of
+# a pull request have a group of their own, so that they do not cancel a real one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.workflow_run.event || github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event.workflow_run.event || 'manual' }}
   cancel-in-progress: true
 
 on:
   # Manually trigger the Action under Actions/pkgcheck
   workflow_dispatch:
-  # pkgcheck fails unless these have passed, so it starts after them. The run
-  # started by the last one replaces the earlier ones.
+  # pkgcheck fails if no R CMD check has finished yet, so it starts after it
   workflow_run:
-    workflows: ["R-CMD-check.yaml", "test-coverage.yaml"]
+    workflows: ["R-CMD-check.yaml"]
+    branches: [main]
     types:
       - completed
 

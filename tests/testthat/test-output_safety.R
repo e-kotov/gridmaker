@@ -46,7 +46,8 @@ test_that("an existing file survives IDs that have no short form", {
   ids <- c("CRS3035RES1000mN2684000E4334000", "CRS3035RES1000mN2684500E4334000")
   path <- withr::local_tempfile(fileext = ".csv")
   writeLines("precious", path)
-  expect_error(
+  # The second ID does not fit the standard grid, which is a warning
+  suppressWarnings(expect_error(
     inspire_grid(
       ids,
       id_format = "short",
@@ -55,7 +56,7 @@ test_that("an existing file survives IDs that have no short form", {
       quiet = TRUE
     ),
     "cannot be written as a short ID"
-  )
+  ))
   expect_identical(readLines(path), "precious")
 })
 

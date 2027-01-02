@@ -1,22 +1,42 @@
 name: pkgcheck
 
-# This will cancel running jobs once a new run is triggered
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref }}
-  cancel-in-progress: true
-
 on:
   # Manually trigger the Action under Actions/pkgcheck
   workflow_dispatch:
-  # Run on every push to main
-  push:
-    branches:
-      - main
+  # pkgcheck needs the results of the other checks, so it starts after the main one
+  workflow_run:
+    workflows: ["R-CMD-check.yaml"]
+    branches: [main]
+    types:
+      - completed
 
 jobs:
   pkgcheck:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    # A new run replaces a running one. This belongs to the job, because skipped
+    # runs must not cancel a real one.
+    concurrency:
+      group: pkgcheck-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
+      actions: read
       issues: write
     steps:
+      # Otherwise pkgcheck reports the results of an earlier commit
+      - name: Wait for the other checks of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions/runs?event=push&head_sha=${{ github.sha }}&per_page=100
+        run: |
+          for _ in $(seq 60); do
+            running=$(gh api "$RUNS" --jq '[.workflow_runs[] | select(.status != "completed")] | length' || echo unknown)
+            echo "Still running: $running"
+            if [ "$running" = 0 ]; then exit 0; fi
+            sleep 60
+          done
+          echo "::warning::Some checks have not finished after an hour"
       - uses: ropensci-review-tools/pkgcheck-action@c7b1a9a3f40843251bd01c9cf4190d26d1f060a3 # v1

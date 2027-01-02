@@ -19,6 +19,14 @@
 #'   not by `inspire_grid_from_ids()`.
 #' @inheritParams inspire_grid_params
 #'
+#' @section IDs that do not fit the standard grid:
+#' In the standard grid, the corners of the cells are multiples of the cell
+#' size. `5kmN1E2` has its corner at N 1000, E 2000, so it is not a cell of the
+#' standard 5 km grid. `inspire_grid_from_ids()` warns about
+#' such IDs, because they are often a mistake, but still returns the cells they
+#' describe. This cannot find a wrong ID that happens to be another cell of the
+#' standard grid.
+#'
 #' @return An `sf` object or `data.frame` representing the grid derived from
 #'   the INSPIRE IDs. If \code{dsn} is specified, returns \code{invisible(dsn)}.
 #'

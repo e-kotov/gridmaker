@@ -93,6 +93,16 @@ cell sizes greater or equal to 1000m to km. Coordinates in the short format
 leave out the trailing zeros that the cell size has: the 5 km cell at
 N 3500000, E 4400000 is \verb{5kmN3500E4400}.
 }
+\section{IDs that do not fit the standard grid}{
+
+In the standard grid, the corners of the cells are multiples of the cell
+size. \verb{5kmN1E2} has its corner at N 1000, E 2000, so it is not a cell of the
+standard 5 km grid. \code{inspire_id_to_coords()} warns about
+such IDs, because they are often a mistake, but still returns the place they
+describe. This cannot find a wrong ID that happens to be another cell of the
+standard grid.
+}
+
 \examples{
 # Generate IDs from a dataframe
 coords <- data.frame(x = c(4334100, 4334200), y = 2684000)

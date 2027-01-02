@@ -391,6 +391,16 @@ extent, see \code{\link{inspire_grid_from_extent}}.
 This function creates a spatial grid aligned to the CRS origin, with support for
 clipping to input geometries, parallel processing, and multiple output formats.
 }
+\section{IDs that do not fit the standard grid}{
+
+In the standard grid, the corners of the cells are multiples of the cell
+size. \verb{5kmN1E2} has its corner at N 1000, E 2000, so it is not a cell of the
+standard 5 km grid. \code{inspire_grid_from_ids()} warns about
+such IDs, because they are often a mistake, but still returns the cells they
+describe. This cannot find a wrong ID that happens to be another cell of the
+standard grid.
+}
+
 \examples{
 library(sf)
 # Load the sample data from the sf package

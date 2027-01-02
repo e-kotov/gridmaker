@@ -92,7 +92,7 @@ test_that("inspire_grid_from_ids_internal throws errors for invalid ID sets", {
   )
 
   # 3. Geographic (long/lat) CRS
-  geo_id <- "CRS4326RES100mN50E10"
+  geo_id <- "CRS4326RES100mN500E100"
   expect_error(
     inspire_grid_from_ids_internal(geo_id),
     "The coordinate reference system must be a projected system"

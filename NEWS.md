@@ -3,6 +3,7 @@
 * Initial version with basic grid generation functionality.
 * **Faster vector grids:** `sf_polygons` and INSPIRE IDs are now created in C++. Installing from source therefore needs a compiler. `sfheaders` is optional and only needed for the old polygon code, `vector_grid_backend = "sfheaders"`.
 * **Short IDs from `inspire_id_from_coords()` have changed** for cell sizes that are not a power of ten, such as 250 m, 5 km or 25 km. They now follow the same rule as `inspire_grid()`: the 5 km cell at N 5000, E 10000 is `5kmN5E10`, not `5kmN1E2`. Before, reading such an ID back gave the wrong place. Short IDs saved from the old version have to be created again from the coordinates.
+* `inspire_id_to_coords()` and `inspire_grid_from_ids()` warn about IDs that do not fit the standard grid, such as `5kmN1E2`: the corners of 5 km cells are multiples of 5000 m. This finds many of the wrong short IDs saved from the old version, but not those that happen to be another cell of the grid. The results stay the same.
 * `inspire_id_from_coords()` now also accepts plain `sfc` geometries, as its help says. The help of `inspire_id_to_coords()` now says correctly that it returns lower-left corners.
 * `inspire_id_format()` and `inspire_id_to_coords()` accept only complete, well-formed IDs, including negative coordinates. Malformed and missing IDs give `NA` in `inspire_id_format()`. A long ID that has no exact short form is an error.
 * Long IDs need a CRS with an EPSG code. Grids in other projected CRSs can use `id_format = "short"` or `"none"`.

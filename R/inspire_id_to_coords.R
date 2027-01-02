@@ -35,7 +35,6 @@ inspire_id_to_coords <- function(inspire, as_sf = FALSE, crs = NULL) {
     )
   }
 
-
   # 4. Determine the final CRS based on user input and parsed data
   final_crs_obj <- determine_final_crs(parsed, user_crs = crs)
 
@@ -49,7 +48,10 @@ inspire_id_to_coords <- function(inspire, as_sf = FALSE, crs = NULL) {
     parsed$crs[is.na(parsed$crs)] <- final_epsg
   }
 
-  # 6. Convert to sf object if requested
+  # 6. Warn about IDs that are probably wrong
+  warn_ids_off_grid(inspire, parsed)
+
+  # 7. Convert to sf object if requested
   if (as_sf) {
     parsed <- sf::st_as_sf(parsed, coords = c("x", "y"), crs = final_crs_obj)
   }
@@ -59,6 +61,39 @@ inspire_id_to_coords <- function(inspire, as_sf = FALSE, crs = NULL) {
 
 
 # --- Helper Functions (Internal, not exported) ---
+
+#' Warn about IDs whose corner is not a multiple of the cell size
+#'
+#' Such an ID can be correct for a grid with another origin, so the result
+#' stays the same.
+#' @noRd
+warn_ids_off_grid <- function(ids, parsed) {
+  # R warns about accuracy for very large coordinates, but these whole numbers
+  # are exact
+  off_grid <- suppressWarnings(which(
+    parsed$x %% parsed$cellsize != 0 | parsed$y %% parsed$cellsize != 0
+  ))
+  if (length(off_grid) == 0) {
+    return(invisible())
+  }
+  first <- off_grid[1]
+  warning(
+    sprintf(
+      paste0(
+        "%d of %d INSPIRE IDs do not fit the standard grid, where the corners ",
+        "of the cells are multiples of the cell size. The first one is '%s': ",
+        "a cell of %.0f m with its corner at N %.0f, E %.0f.\n",
+        "  Short IDs saved from `inspire_id_from_coords()` in an older version ",
+        "can be wrong. Create them again from the coordinates.\n",
+        "  If your grid has another origin, you can ignore this warning."
+      ),
+      length(off_grid), length(ids), ids[first],
+      parsed$cellsize[first], parsed$y[first], parsed$x[first]
+    ),
+    call. = FALSE
+  )
+}
+
 
 #' Determine the final CRS based on user input and parsed data
 #' @noRd

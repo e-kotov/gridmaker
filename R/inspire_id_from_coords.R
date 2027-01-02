@@ -43,6 +43,14 @@
 #'   Increase this value if you are uncertain about the quality of your data.
 #' @inheritParams inspire_grid_from_extent
 #'
+#' @section IDs that do not fit the standard grid:
+#' In the standard grid, the corners of the cells are multiples of the cell
+#' size. `5kmN1E2` has its corner at N 1000, E 2000, so it is not a cell of the
+#' standard 5 km grid. `inspire_id_to_coords()` warns about
+#' such IDs, because they are often a mistake, but still returns the place they
+#' describe. This cannot find a wrong ID that happens to be another cell of the
+#' standard grid.
+#'
 #' @returns \code{inspire_id_from_coords} returns a character vector containing
 #'   the INSPIRE identifiers.
 #'

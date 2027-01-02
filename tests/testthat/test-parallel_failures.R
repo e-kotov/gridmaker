@@ -150,6 +150,7 @@ test_that("parallel writes that succeed are complete", {
 })
 
 test_that("removing an incomplete file does not touch files with similar names", {
+  skip_if_not_installed("readr")
   local_daemons()
   skip_on_os("windows") # "*" is not allowed in file names there
   folder <- withr::local_tempdir()

@@ -151,6 +151,14 @@ for large grids requiring labels.</p></li>
 <code>include_rat = TRUE</code>.</p></li>
 </ul></dd>
 
+
+<dt id="arg-build-spatial-index">build_spatial_index<a class="anchor" aria-label="anchor" href="#arg-build-spatial-index"></a></dt>
+<dd><p><code>TRUE</code> (default) or <code>FALSE</code>. Only affects GeoPackage
+(<code>.gpkg</code>) output. <code>FALSE</code> skips the spatial index, which can speed up writing
+by 20-70% for large grids. Build the index later, for example in QGIS, if you
+need spatial queries. <code>FALSE</code> overrides a <code>SPATIAL_INDEX</code> setting in
+<code>layer_options</code>; <code>TRUE</code> leaves such a setting as it is.</p></dd>
+
 </dl></div>
 
   </main></div>

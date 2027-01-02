@@ -53,6 +53,19 @@
 <h2 class="pkg-version" data-toc-text="0.1.0" id="gridmaker-010">gridmaker 0.1.0<a class="anchor" aria-label="anchor" href="#gridmaker-010"></a></h2>
 <ul><li>Initial version with basic grid generation functionality.</li>
 <li>
+<strong>Faster vector grids:</strong> <code>sf_polygons</code> and INSPIRE IDs are now created in C++. Installing from source therefore needs a compiler. <code>sfheaders</code> is optional and only needed for the old polygon code, <code>vector_grid_backend = "sfheaders"</code>.</li>
+<li>
+<strong>Short IDs from <code><a href="../reference/inspire_id_coords.html">inspire_id_from_coords()</a></code> have changed</strong> for cell sizes that are not a power of ten, such as 250 m, 5 km or 25 km. They now follow the same rule as <code><a href="../reference/inspire_grid.html">inspire_grid()</a></code>: the 5 km cell at N 5000, E 10000 is <code>5kmN5E10</code>, not <code>5kmN1E2</code>. Before, reading such an ID back gave the wrong place. Short IDs saved from the old version have to be created again from the coordinates.</li>
+<li>
+<code><a href="../reference/inspire_id_coords.html">inspire_id_from_coords()</a></code> now also accepts plain <code>sfc</code> geometries, as its help says. The help of <code><a href="../reference/inspire_id_coords.html">inspire_id_to_coords()</a></code> now says correctly that it returns lower-left corners.</li>
+<li>
+<code><a href="../reference/inspire_id_format.html">inspire_id_format()</a></code> and <code><a href="../reference/inspire_id_coords.html">inspire_id_to_coords()</a></code> accept only complete, well-formed IDs, including negative coordinates. Malformed and missing IDs give <code>NA</code> in <code><a href="../reference/inspire_id_format.html">inspire_id_format()</a></code>. A long ID that has no exact short form is an error.</li>
+<li>Long IDs need a CRS with an EPSG code. Grids in other projected CRSs can use <code>id_format = "short"</code> or <code>"none"</code>.</li>
+<li>Clipped grids are the same in memory, on disk and in parallel. Rasters on disk now also transform the input to the CRS of the grid before clipping. Before, <code>sf_points</code> were clipped by point instead of by cell when written to disk or created in parallel, and clipped data frames failed there.</li>
+<li>A raster that could not be written completely is now an error. Before, GDAL’s messages were only shown as warnings.</li>
+<li>New argument <code>build_spatial_index</code> to skip the spatial index of GeoPackage files.</li>
+<li>An existing output file is replaced only when the new one is complete. If anything goes wrong, it stays as it was. An existing folder is never replaced. While writing, the disk needs room for both files. A grid without cells no longer deletes the existing file but gives an error.</li>
+<li>
 <strong>Performance optimizations based on multi-resolution benchmarks (50m-1000m cell sizes):</strong>
 <ul><li>Refined adaptive worker scaling: &lt;50k cells use max 4 workers, &lt;500k cells use max 8 workers, &lt;2M cells use max 16 workers. This minimizes parallelization overhead which can reduce performance by up to 50% on small grids.</li>
 <li>Benchmarks show 8 workers provide optimal performance for most grid sizes (50m-500m cells).</li>

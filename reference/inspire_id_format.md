@@ -39,7 +39,15 @@ inspire_id_format(ids, crs = 3035, axis_order = "NE")
 
 ## Value
 
-A character vector of the converted INSPIRE IDs.
+A character vector of the converted INSPIRE IDs. Missing and malformed
+IDs give `NA`.
+
+## Details
+
+A short ID leaves out the trailing zeros that the cell size has. A long
+ID whose coordinates do not end in these zeros, such as
+`CRS3035RES1000mN2684500E4334000`, has no short form. The function stops
+with an error instead of returning the ID of another place.
 
 ## Examples
 

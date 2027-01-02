@@ -4,7 +4,7 @@ pkgdown_sha: ~
 articles:
   grid-to-disk: grid-to-disk.html
   gridmaker: gridmaker.html
-last_built: 2027-01-02T07:43Z
+last_built: 2027-01-02T07:46Z
 urls:
   reference: http://www.ekotov.pro/gridmaker/reference
   article: http://www.ekotov.pro/gridmaker/articles

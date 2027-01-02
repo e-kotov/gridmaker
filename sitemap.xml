@@ -11,10 +11,15 @@
 <url><loc>http://www.ekotov.pro/gridmaker/authors.html</loc></url>
 <url><loc>http://www.ekotov.pro/gridmaker/index.html</loc></url>
 <url><loc>http://www.ekotov.pro/gridmaker/news/index.html</loc></url>
+<url><loc>http://www.ekotov.pro/gridmaker/reference/convert_inspire_ids_rcpp.html</loc></url>
+<url><loc>http://www.ekotov.pro/gridmaker/reference/generate_ids_rcpp.html</loc></url>
+<url><loc>http://www.ekotov.pro/gridmaker/reference/grid_worker_rcpp.html</loc></url>
+<url><loc>http://www.ekotov.pro/gridmaker/reference/gridmaker-package.html</loc></url>
 <url><loc>http://www.ekotov.pro/gridmaker/reference/index.html</loc></url>
 <url><loc>http://www.ekotov.pro/gridmaker/reference/inspire_grid.html</loc></url>
 <url><loc>http://www.ekotov.pro/gridmaker/reference/inspire_grid_params.html</loc></url>
 <url><loc>http://www.ekotov.pro/gridmaker/reference/inspire_id_coords.html</loc></url>
 <url><loc>http://www.ekotov.pro/gridmaker/reference/inspire_id_format.html</loc></url>
+<url><loc>http://www.ekotov.pro/gridmaker/reference/parse_inspire_ids_rcpp.html</loc></url>
 </urlset>
 

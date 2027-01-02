@@ -9,8 +9,8 @@ This function acts as a unified interface:
 - If `x` is a character vector (INSPIRE IDs), it reconstructs the grid
   (calling `inspire_grid_from_ids`).
 
-It combines high performance for large areas (using `sfheaders`) with a
-flexible and robust set of features for input handling and output
+It combines high performance for large areas (using a C++ backend) with
+a flexible and robust set of features for input handling and output
 formatting, including INSPIRE-compliant grid IDs and automatic parallel
 processing with `mirai` and `future` backends.
 
@@ -39,7 +39,9 @@ inspire_grid(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 # S3 method for class 'sf'
@@ -61,7 +63,9 @@ inspire_grid(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 # S3 method for class 'sfc'
@@ -83,7 +87,9 @@ inspire_grid(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 # S3 method for class 'bbox'
@@ -105,7 +111,9 @@ inspire_grid(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 # S3 method for class 'numeric'
@@ -127,7 +135,9 @@ inspire_grid(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 # S3 method for class 'matrix'
@@ -149,7 +159,9 @@ inspire_grid(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 # S3 method for class 'character'
@@ -171,7 +183,9 @@ inspire_grid(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 inspire_grid_from_extent(
@@ -192,7 +206,9 @@ inspire_grid_from_extent(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 
 inspire_grid_from_ids(
@@ -205,7 +221,9 @@ inspire_grid_from_ids(
   quiet = getOption("gridmaker.quiet", FALSE),
   dsn = NULL,
   layer = NULL,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 )
 ```
 
@@ -427,6 +445,22 @@ inspire_grid_from_ids(
   For streaming backends (`mirai` or sequential), this can include
   `max_cells_per_chunk` to control memory usage.
 
+- vector_grid_backend:
+
+  Character string. Specifies the backend to use for memory-efficient
+  `sf_polygons` generation. Options are `"cpp"` (default, recommended)
+  for the optimized C++ backend, or `"sfheaders"` for the legacy R
+  backend. This can also be controlled globally via
+  `options(gridmaker.vector_grid_backend = "cpp")`.
+
+- build_spatial_index:
+
+  `TRUE` (default) or `FALSE`. Only affects GeoPackage (`.gpkg`) output.
+  `FALSE` skips the spatial index, which can speed up writing by 20-70%
+  for large grids. Build the index later, for example in QGIS, if you
+  need spatial queries. `FALSE` overrides a `SPATIAL_INDEX` setting in
+  `layer_options`; `TRUE` leaves such a setting as it is.
+
 - grid_extent:
 
   The spatial object defining the extent. Can be an `sf` object, `sfc`
@@ -436,7 +470,7 @@ inspire_grid_from_ids(
 - ids:
 
   A character vector of INSPIRE-compliant grid cell IDs (e.g.,
-  `"CRS3035RES100000mN26E43"`).
+  `"CRS3035RES100000mN2600000E4300000"`).
 
 ## Value
 
@@ -500,9 +534,9 @@ head(nc_grid, 3)
 library(sf)
 
 inspire <- c(
-  "CRS3035RES100000mN26E43", "CRS3035RES100000mN26E44",
-  "CRS3035RES100000mN27E41", "CRS3035RES100000mN27E42",
-  "CRS3035RES100000mN27E43", "CRS3035RES100000mN27E44"
+  "CRS3035RES100000mN2600000E4300000", "CRS3035RES100000mN2600000E4400000",
+  "CRS3035RES100000mN2700000E4100000", "CRS3035RES100000mN2700000E4200000",
+  "CRS3035RES100000mN2700000E4300000", "CRS3035RES100000mN2700000E4400000"
 )
 
 grid <- inspire_grid_from_ids(inspire)

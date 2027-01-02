@@ -5,7 +5,7 @@ If x is a spatial object (extent), it creates a new grid (calling inspire_grid_f
 If x is a character vector (INSPIRE IDs), it reconstructs the grid (calling inspire_grid_from_ids).
 
 
-It combines high performance for large areas (using sfheaders) with a
+It combines high performance for large areas (using a C++ backend) with a
 flexible and robust set of features for input handling and output formatting,
 including INSPIRE-compliant grid IDs and automatic parallel processing with
 mirai and future backends.
@@ -17,7 +17,7 @@ If x is a spatial object (extent), it creates a new grid (calling inspire_grid_f
 If x is a character vector (INSPIRE IDs), it reconstructs the grid (calling inspire_grid_from_ids).
 
 
-It combines high performance for large areas (using sfheaders) with a
+It combines high performance for large areas (using a C++ backend) with a
 flexible and robust set of features for input handling and output formatting,
 including INSPIRE-compliant grid IDs and automatic parallel processing with
 mirai and future backends.
@@ -78,7 +78,7 @@ extent, see inspire_grid_from_extent."><meta property="og:image" content="http:/
     <p>Generates a standard-compliant spatial grid aligned to the CRS origin.
 This function acts as a unified interface:</p><ul><li><p>If <code>x</code> is a spatial object (extent), it creates a new grid (calling <code>inspire_grid_from_extent</code>).</p></li>
 <li><p>If <code>x</code> is a character vector (INSPIRE IDs), it reconstructs the grid (calling <code>inspire_grid_from_ids</code>).</p></li>
-</ul><p>It combines high performance for large areas (using <code>sfheaders</code>) with a
+</ul><p>It combines high performance for large areas (using a C++ backend) with a
 flexible and robust set of features for input handling and output formatting,
 including INSPIRE-compliant grid IDs and automatic parallel processing with
 <code>mirai</code> and <code>future</code> backends.</p>
@@ -107,7 +107,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'sf'</span></span>
@@ -129,7 +131,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'sfc'</span></span>
@@ -151,7 +155,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'bbox'</span></span>
@@ -173,7 +179,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'numeric'</span></span>
@@ -195,7 +203,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'matrix'</span></span>
@@ -217,7 +227,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'character'</span></span>
@@ -239,7 +251,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">inspire_grid_from_extent</span><span class="op">(</span></span>
@@ -260,7 +274,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_memory_gb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  include_rat <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">inspire_grid_from_ids</span><span class="op">(</span></span>
@@ -273,7 +289,9 @@ extent, see <code>inspire_grid_from_extent</code>.</p>
 <span>  quiet <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.quiet"</span>, <span class="cn">FALSE</span><span class="op">)</span>,</span>
 <span>  dsn <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  layer <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  vector_grid_backend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"gridmaker.vector_grid_backend"</span>, <span class="st">"cpp"</span><span class="op">)</span>,</span>
+<span>  build_spatial_index <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -434,6 +452,20 @@ For <code>output_type = "spatraster"</code> writing, these are passed to <code><
 For streaming backends (<code>mirai</code> or sequential), this can include <code>max_cells_per_chunk</code> to control memory usage.</p></dd>
 
 
+<dt id="arg-vector-grid-backend">vector_grid_backend<a class="anchor" aria-label="anchor" href="#arg-vector-grid-backend"></a></dt>
+<dd><p>Character string. Specifies the backend to use for memory-efficient <code>sf_polygons</code> generation.
+Options are <code>"cpp"</code> (default, recommended) for the optimized C++ backend, or <code>"sfheaders"</code> for the legacy R backend.
+This can also be controlled globally via <code>options(gridmaker.vector_grid_backend = "cpp")</code>.</p></dd>
+
+
+<dt id="arg-build-spatial-index">build_spatial_index<a class="anchor" aria-label="anchor" href="#arg-build-spatial-index"></a></dt>
+<dd><p><code>TRUE</code> (default) or <code>FALSE</code>. Only affects GeoPackage
+(<code>.gpkg</code>) output. <code>FALSE</code> skips the spatial index, which can speed up writing
+by 20-70% for large grids. Build the index later, for example in QGIS, if you
+need spatial queries. <code>FALSE</code> overrides a <code>SPATIAL_INDEX</code> setting in
+<code>layer_options</code>; <code>TRUE</code> leaves such a setting as it is.</p></dd>
+
+
 <dt id="arg-grid-extent">grid_extent<a class="anchor" aria-label="anchor" href="#arg-grid-extent"></a></dt>
 <dd><p>The spatial object defining the extent. Can be an <code>sf</code> object,
 <code>sfc</code> geometry collection, <code>bbox</code>, <code>numeric</code> vector (as c(xmin, ymin, xmax, ymax)),
@@ -442,7 +474,7 @@ or <code>matrix</code>.</p></dd>
 
 <dt id="arg-ids">ids<a class="anchor" aria-label="anchor" href="#arg-ids"></a></dt>
 <dd><p>A character vector of INSPIRE-compliant grid cell IDs
-(e.g., <code>"CRS3035RES100000mN26E43"</code>).</p></dd>
+(e.g., <code>"CRS3035RES100000mN2600000E4300000"</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -505,9 +537,9 @@ clipping to input geometries, parallel processing, and multiple output formats.<
 <span class="r-in"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://r-spatial.github.io/sf/" class="external-link">sf</a></span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">inspire</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>  <span class="st">"CRS3035RES100000mN26E43"</span>, <span class="st">"CRS3035RES100000mN26E44"</span>,</span></span>
-<span class="r-in"><span>  <span class="st">"CRS3035RES100000mN27E41"</span>, <span class="st">"CRS3035RES100000mN27E42"</span>,</span></span>
-<span class="r-in"><span>  <span class="st">"CRS3035RES100000mN27E43"</span>, <span class="st">"CRS3035RES100000mN27E44"</span></span></span>
+<span class="r-in"><span>  <span class="st">"CRS3035RES100000mN2600000E4300000"</span>, <span class="st">"CRS3035RES100000mN2600000E4400000"</span>,</span></span>
+<span class="r-in"><span>  <span class="st">"CRS3035RES100000mN2700000E4100000"</span>, <span class="st">"CRS3035RES100000mN2700000E4200000"</span>,</span></span>
+<span class="r-in"><span>  <span class="st">"CRS3035RES100000mN2700000E4300000"</span>, <span class="st">"CRS3035RES100000mN2700000E4400000"</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">grid</span> <span class="op">&lt;-</span> <span class="fu">inspire_grid_from_ids</span><span class="op">(</span><span class="va">inspire</span><span class="op">)</span></span></span>

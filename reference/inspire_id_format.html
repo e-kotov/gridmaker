@@ -96,7 +96,15 @@ to the short format</strong>. It can be one of:</p><ul><li><p><code>"NE"</code> 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A character vector of the converted INSPIRE IDs.</p>
+    <p>A character vector of the converted INSPIRE IDs. Missing and
+malformed IDs give <code>NA</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>A short ID leaves out the trailing zeros that the cell size has. A long ID
+whose coordinates do not end in these zeros, such as
+<code>CRS3035RES1000mN2684500E4334000</code>, has no short form. The function stops
+with an error instead of returning the ID of another place.</p>
     </div>
 
     <div class="section level2">

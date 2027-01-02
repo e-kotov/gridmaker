@@ -95,12 +95,12 @@ N 3500000, E 4400000 is \verb{5kmN3500E4400}.
 }
 \section{IDs that do not fit the standard grid}{
 
-In the standard grid, the corners of the cells are multiples of the cell
-size. \verb{5kmN1E2} has its corner at N 1000, E 2000, so it is not a cell of the
-standard 5 km grid. \code{inspire_id_to_coords()} warns about
-such IDs, because they are often a mistake, but still returns the place they
-describe. This cannot find a wrong ID that happens to be another cell of the
-standard grid.
+The standard grid starts at the origin of the CRS, so the corners of its cells
+are multiples of the cell size. \verb{5kmN1E2} has its corner at N 1000, E 2000 and
+is therefore not a cell of such a 5 km grid. \code{inspire_id_to_coords()} warns
+about these IDs, because they are often a mistake. The warning does not change
+the result. A wrong ID that happens to be another cell of the standard grid
+cannot be found.
 }
 
 \examples{

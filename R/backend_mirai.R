@@ -168,10 +168,56 @@ run_parallel_mirai <- function(grid_extent, cellsize_m, crs, dot_args) {
   grid_chunks_promises <- mirai::mirai_map(tile_bboxes, parallel_worker)
   grid_chunks <- grid_chunks_promises[]
 
+  # A failed worker returns an error value instead of a chunk
+  failed <- Filter(mirai::is_error_value, grid_chunks)
+  if (length(failed) > 0) {
+    stop("Grid generation failed: ", as.character(failed[[1]]), call. = FALSE)
+  }
+
   # --- 4. COMBINE (No de-duplication needed) ---
   if (!quiet) {
     message("Combining results...")
   }
   final_grid <- do.call(rbind, purrr::compact(grid_chunks))
   return(final_grid)
+}
+
+#' Files that some formats write next to the output file
+#' @keywords internal
+#' @noRd
+.side_files <- function(dsn) {
+  dsn <- path.expand(dsn)
+  files <- paste0(dsn, ".aux.xml")
+  endings <- switch(
+    tolower(tools::file_ext(dsn)),
+    shp = c(".shx", ".dbf", ".prj", ".cpg", ".qix"),
+    img = c(".ige", ".rrd"),
+    character(0)
+  )
+  if (length(endings) > 0) {
+    files <- c(files, paste0(tools::file_path_sans_ext(dsn), endings))
+  }
+  files
+}
+
+#' Side files that are there, also as links whose target is gone
+#' @keywords internal
+#' @noRd
+.side_files_present <- function(dsn) {
+  files <- .side_files(dsn)
+  files[file.exists(files) | !Sys.readlink(files) %in% c("", NA)]
+}
+
+#' Remove an output file that could not be completed
+#'
+#' Without `expand = FALSE`, a "*" in the name would also match other files.
+#' @param keep Side files that were there before writing started. They may
+#'   belong to something else.
+#' @keywords internal
+#' @noRd
+.remove_incomplete <- function(dsn, keep) {
+  unlink(
+    c(path.expand(dsn), setdiff(.side_files(dsn), keep)),
+    expand = FALSE
+  )
 }

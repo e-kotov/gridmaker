@@ -200,6 +200,7 @@ stream_raster_parallel_mirai <- function(
   gdal_opts <- c("COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_NEEDED")
   datatype <- dot_args$datatype %||% "INT4S"
 
+  files_before <- .side_files_present(dsn)
   terra::writeStart(
     r_template,
     filename = dsn,
@@ -220,6 +221,16 @@ stream_raster_parallel_mirai <- function(
   state$pending_writes <- list() # Buffer for out-of-order chunks
   state$pipeline_finished <- FALSE
   state$pipeline_error <- NULL
+  # Keep the first error. It is raised after the event loop, because an error
+  # thrown inside a promise callback never reaches the caller.
+  record_error <- function(err) {
+    if (is.null(state$pipeline_error)) state$pipeline_error <- err
+  }
+  state$write_failed <- FALSE
+  record_write_error <- function(err) {
+    state$write_failed <- TRUE
+    record_error(err)
+  }
   start_time <- Sys.time()
 
   # Helper function to format time
@@ -244,12 +255,12 @@ stream_raster_parallel_mirai <- function(
       chunk <- state$pending_writes[[as.character(state$next_chunk_to_write)]]
       state$pending_writes[[as.character(state$next_chunk_to_write)]] <- NULL
 
-      terra::writeValues(
+      .fail_on_gdal_warning(terra::writeValues(
         r_template,
         chunk$values,
         start = chunk$start,
         nrows = chunk$nrows
-      )
+      ))
 
       state$next_chunk_to_write <- state$next_chunk_to_write + 1
     }
@@ -279,12 +290,17 @@ stream_raster_parallel_mirai <- function(
         )
       },
       chunk_defs = chunk_defs,
-      .promise = function(result) {
+      .promise = list(function(result) {
+        # Nothing more is written once any chunk has failed
+        if (!is.null(state$pipeline_error)) {
+          return(invisible(NULL))
+        }
+
         # Store this chunk in pending writes buffer
         state$pending_writes[[as.character(result$chunk_idx)]] <- result
 
         # Try to write any chunks that are ready (in order)
-        write_pending_chunks()
+        tryCatch(write_pending_chunks(), error = record_write_error)
 
         # Update progress
         state$chunks_completed <- state$chunks_completed + 1
@@ -323,7 +339,7 @@ stream_raster_parallel_mirai <- function(
           )
           cat(progress_string)
         }
-      }
+      }, record_error)
     )
   )
 
@@ -332,11 +348,13 @@ stream_raster_parallel_mirai <- function(
     all_tasks_promise,
     onFulfilled = function(value) {
       # Flush any remaining pending writes
-      write_pending_chunks()
+      if (is.null(state$pipeline_error)) {
+        tryCatch(write_pending_chunks(), error = record_write_error)
+      }
       state$pipeline_finished <- TRUE
     },
     onRejected = function(err) {
-      state$pipeline_error <- err
+      record_error(err)
       state$pipeline_finished <- TRUE
     }
   )
@@ -353,16 +371,34 @@ stream_raster_parallel_mirai <- function(
 
   # Handle errors
   if (!is.null(state$pipeline_error)) {
-    terra::writeStop(r_template)
+    # After a failed write, for example on a full disk, terra's writeStop()
+    # crashes R. Without it terra keeps the file open until R quits, and
+    # Windows cannot delete an open file.
+    if (!state$write_failed) {
+      try(terra::writeStop(r_template), silent = TRUE)
+    }
+    .remove_incomplete(dsn, keep = files_before)
     stop(
       "Raster streaming failed: ",
-      state$pipeline_error$message,
+      conditionMessage(state$pipeline_error),
+      if (file.exists(dsn)) {
+        paste0(
+          "\n  The incomplete output file can only be deleted after R has quit: ",
+          dsn
+        )
+      },
       call. = FALSE
     )
   }
 
   # --- 8. FINALIZE ---
-  terra::writeStop(r_template)
+  tryCatch(
+    .fail_on_gdal_warning(terra::writeStop(r_template)),
+    error = function(e) {
+      .remove_incomplete(dsn, keep = files_before)
+      stop("Raster streaming failed: ", conditionMessage(e), call. = FALSE)
+    }
+  )
 
   if (!quiet) {
     cat("\nRaster streaming complete.\n")
@@ -374,6 +410,23 @@ stream_raster_parallel_mirai <- function(
   }
 
   return(invisible(dsn))
+}
+
+
+#' Stop when GDAL could not write a part of a raster
+#'
+#' terra reports this only as a warning, for example on a full disk.
+#' @keywords internal
+#' @noRd
+.fail_on_gdal_warning <- function(code) {
+  withCallingHandlers(
+    code,
+    warning = function(w) {
+      if (grepl("(GDAL error ", conditionMessage(w), fixed = TRUE)) {
+        stop(conditionMessage(w), call. = FALSE)
+      }
+    }
+  )
 }
 
 

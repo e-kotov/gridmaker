@@ -234,6 +234,13 @@ stream_grid_mirai <- function(
   state$is_first_chunk <- TRUE
   state$chunks_completed <- 0
   state$pipeline_finished <- FALSE
+  state$pipeline_error <- NULL
+  files_before <- .side_files_present(dsn)
+  # Keep the first error. It is raised after the event loop, because an error
+  # thrown inside a promise callback never reaches the caller.
+  record_error <- function(err) {
+    if (is.null(state$pipeline_error)) state$pipeline_error <- err
+  }
   start_time <- Sys.time()
 
   all_tasks_queued_promise <- promises::as.promise(
@@ -256,11 +263,12 @@ stream_grid_mirai <- function(
       as_inspire_grid_polygons = as_inspire_grid_polygons,
       as_inspire_grid_points = as_inspire_grid_points,
       as_inspire_grid_coordinates = as_inspire_grid_coordinates,
-      .promise = function(chunk) {
+      .promise = list(function(chunk) {
         state$writer_promise_chain <- promises::then(
           state$writer_promise_chain,
           function(value) {
-            if (!is.null(chunk)) {
+            # Nothing more is written once any chunk has failed
+            if (!is.null(chunk) && is.null(state$pipeline_error)) {
               if (!quiet) {
                 state$chunks_completed <- state$chunks_completed + 1
 
@@ -313,13 +321,17 @@ stream_grid_mirai <- function(
                 dot_args # Pass all additional args provided by user
               )
 
-              do.call(write_grid_chunk, write_args)
-
-              if (state$is_first_chunk) state$is_first_chunk <- FALSE
+              tryCatch(
+                {
+                  do.call(write_grid_chunk, write_args)
+                  state$is_first_chunk <- FALSE
+                },
+                error = record_error
+              )
             }
           }
         )
-      }
+      }, record_error)
     )
   )
 
@@ -333,17 +345,11 @@ stream_grid_mirai <- function(
   promises::then(
     final_promise,
     onFulfilled = function(value) {
-      if (!quiet) {
-        cat("\nGrid streaming complete.\n")
-      }
       state$pipeline_finished <- TRUE
     },
     onRejected = function(err) {
-      if (!quiet) {
-        cat("\n")
-      }
+      record_error(err)
       state$pipeline_finished <- TRUE
-      stop("Grid streaming failed: ", err$message, call. = FALSE)
     }
   )
 
@@ -354,6 +360,22 @@ stream_grid_mirai <- function(
   while (!state$pipeline_finished) {
     later::run_now()
     Sys.sleep(0.1)
+  }
+
+  if (!is.null(state$pipeline_error)) {
+    if (!quiet) {
+      cat("\n")
+    }
+    .remove_incomplete(dsn, keep = files_before)
+    stop(
+      "Grid streaming failed: ",
+      conditionMessage(state$pipeline_error),
+      if (file.exists(dsn)) "\n  The incomplete output file could not be removed.",
+      call. = FALSE
+    )
+  }
+  if (!quiet) {
+    cat("\nGrid streaming complete.\n")
   }
 
   return(invisible(dsn))

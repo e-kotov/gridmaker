@@ -69,7 +69,8 @@ regex_match <- function(text, pattern, i = NULL, ...) {
   output_type,
   id_format,
   include_llc,
-  point_type
+  point_type,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp")
 ) {
   grid_crs <- if (!is.null(crs)) sf::st_crs(crs) else sf::st_crs(grid_extent)
   if (is.na(grid_crs)) {
@@ -130,7 +131,8 @@ regex_match <- function(text, pattern, i = NULL, ...) {
     output_type = output_type,
     id_format = id_format,
     axis_order = "NE",
-    include_llc = include_llc
+    include_llc = include_llc,
+    vector_grid_backend = vector_grid_backend
   )
   if (output_type == "sf_points") {
     args1$point_type <- point_type
@@ -150,7 +152,8 @@ regex_match <- function(text, pattern, i = NULL, ...) {
     output_type = output_type,
     id_format = id_format,
     axis_order = "NE",
-    include_llc = include_llc
+    include_llc = include_llc,
+    vector_grid_backend = vector_grid_backend
   )
   if (output_type == "sf_points") {
     args2$point_type <- point_type
@@ -286,7 +289,9 @@ regex_match <- function(text, pattern, i = NULL, ...) {
     output_type = out_type,
     id_format = dot_args$id_format %||% "both",
     axis_order = dot_args$axis_order %||% "NE",
-    include_llc = dot_args$include_llc %||% TRUE
+    include_llc = dot_args$include_llc %||% TRUE,
+    vector_grid_backend = dot_args$vector_grid_backend %||%
+      getOption("gridmaker.vector_grid_backend", "cpp")
   )
   if (out_type == "sf_points") {
     args1$point_type <- pt_type
@@ -631,7 +636,16 @@ validate_disk_compatibility <- function(output_type, dsn) {
 #' Internal helper to write a grid chunk to disk (sf or flat file)
 #' @keywords internal
 #' @noRd
-write_grid_chunk <- function(chunk, dsn, layer, append, quiet, ...) {
+write_grid_chunk <- function(
+  chunk,
+  dsn,
+  layer,
+  append,
+  quiet,
+  build_spatial_index = TRUE,
+  layer_options = NULL,
+  ...
+) {
   ext <- tolower(tools::file_ext(dsn))
 
   # --- Text/Delimited Output (readr) ---
@@ -667,7 +681,15 @@ write_grid_chunk <- function(chunk, dsn, layer, append, quiet, ...) {
     do.call(readr::write_delim, call_args)
   } else {
     # --- Spatial Output (sf) ---
-    # sf::st_write accepts '...' for driver specific options
+    # Optional speedup: Disable spatial index on first write if requested
+    # (replaces a SPATIAL_INDEX setting in the caller's own layer_options)
+    if (ext == "gpkg" && !append && !isTRUE(build_spatial_index)) {
+      is_index_option <- grepl("^SPATIAL_INDEX=", layer_options, ignore.case = TRUE)
+      layer_options <- c(layer_options[!is_index_option], "SPATIAL_INDEX=NO")
+      if (!quiet) {
+        message("Note: Spatial index disabled for speed. Build manually if needed.")
+      }
+    }
 
     # Determine if we need to specify the Parquet driver explicitly
     # (GDAL doesn't auto-detect .parquet extension)
@@ -681,6 +703,7 @@ write_grid_chunk <- function(chunk, dsn, layer, append, quiet, ...) {
         driver = "Parquet",
         append = append,
         quiet = TRUE,
+        layer_options = layer_options,
         ...
       )
     } else {
@@ -690,8 +713,260 @@ write_grid_chunk <- function(chunk, dsn, layer, append, quiet, ...) {
         layer = layer,
         append = append,
         quiet = TRUE,
+        layer_options = layer_options,
         ...
       )
     }
   }
+}
+
+#' Stop unless a value is a single TRUE or FALSE
+#' @keywords internal
+#' @noRd
+.check_flag <- function(x, name) {
+  if (!is.logical(x) || length(x) != 1 || is.na(x)) {
+    stop(sprintf("'%s' must be TRUE or FALSE.", name), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+#' Is the optional sfheaders package installed?
+#' @keywords internal
+#' @noRd
+.has_sfheaders <- function() {
+  requireNamespace("sfheaders", quietly = TRUE)
+}
+
+#' Prepare the geometry that cells are clipped to
+#'
+#' Done once for the whole grid, so that every tile is clipped to the same
+#' geometry.
+#'
+#' @param args The arguments for the grid: `clip_to_input`, `use_convex_hull`
+#'   and `buffer_m` are used.
+#' @return An `sf` or `sfc` object, or `NULL` when nothing is to be clipped.
+#' @keywords internal
+#' @noRd
+.get_clipping_target <- function(grid_extent, grid_crs, args) {
+  if (!isTRUE(args$clip_to_input)) {
+    return(NULL)
+  }
+  if (!inherits(grid_extent, c("sf", "sfc"))) {
+    warning(
+      "Clipping requested but grid_extent is not a spatial object; skipping clip.",
+      call. = FALSE
+    )
+    return(NULL)
+  }
+  buffer_m <- args$buffer_m %||% 0
+  if (!is.numeric(buffer_m) || length(buffer_m) != 1 || !is.finite(buffer_m)) {
+    stop("'buffer_m' must be a single number.", call. = FALSE)
+  }
+  target <- grid_extent
+  if (any(!sf::st_is_valid(target), na.rm = TRUE)) {
+    target <- sf::st_make_valid(target)
+  }
+  if (!is.na(sf::st_crs(target)) && sf::st_crs(target) != grid_crs) {
+    target <- sf::st_transform(target, grid_crs)
+  }
+  if (isTRUE(args$use_convex_hull)) {
+    target <- sf::st_convex_hull(sf::st_union(target))
+  }
+  if (buffer_m > 0) {
+    target <- sf::st_buffer(target, dist = buffer_m)
+  }
+  target
+}
+
+#' Write an output file without risking an existing one
+#'
+#' When `dsn` exists, the new output is written to a temporary folder next to it
+#' and takes its place only when it is complete. If anything fails, even if R
+#' crashes while writing, the existing file is unchanged.
+#'
+#' @param dsn Path of the output file.
+#' @param write A function that writes the output to the path it is given.
+#' @return `dsn`, invisibly.
+#' @keywords internal
+#' @noRd
+.write_safely <- function(dsn, quiet, write) {
+  # Nothing to protect. This also covers GDAL paths that are not files.
+  if (!file.exists(dsn)) {
+    tryCatch(
+      .stop_on_gdal_error(write(dsn)),
+      gridmaker_incomplete = function(e) {
+        unlink(path.expand(dsn), expand = FALSE)
+        stop(conditionMessage(e), call. = FALSE)
+      }
+    )
+    return(invisible(dsn))
+  }
+  if (dir.exists(dsn)) {
+    stop(
+      "'", dsn, "' is a folder. Delete it or choose another output path.",
+      call. = FALSE
+    )
+  }
+  if (!quiet) {
+    message("Output file '", dsn, "' exists and will be overwritten.")
+  }
+
+  # The name itself is not resolved: if it is a link, the link is replaced and
+  # the file it points to is left alone.
+  home <- normalizePath(dirname(dsn))
+  name <- basename(dsn)
+  # In the same folder, so that moving the result is quick and cannot fail for
+  # lack of space. The file name stays, because some formats store it.
+  work <- tempfile(".gridmaker-", tmpdir = home)
+  fresh <- file.path(work, "new")
+  aside <- file.path(work, "old")
+  if (!dir.create(fresh, recursive = TRUE, showWarnings = FALSE)) {
+    stop(
+      "Cannot create a temporary folder in '", home,
+      "' to replace the existing file safely.",
+      call. = FALSE
+    )
+  }
+  dir.create(aside)
+  made <- character(0)
+  finished <- FALSE
+  files_in <- function(folder) list.files(folder, all.files = TRUE, no.. = TRUE)
+  # Stops at the first file that cannot be moved
+  move <- function(names, from, to) {
+    for (file in names) {
+      ok <- tryCatch(
+        .rename_file(file.path(from, file), file.path(to, file)),
+        error = function(e) FALSE
+      )
+      if (!ok) {
+        return(FALSE)
+      }
+    }
+    TRUE
+  }
+  # Puts everything back as it was. Looks at the folders instead of keeping
+  # track, so it also works after an interrupt.
+  swapping <- FALSE
+  restore <- function() {
+    if (!swapping) {
+      return(TRUE)
+    }
+    move(setdiff(made, files_in(fresh)), home, fresh) &&
+      move(files_in(aside), aside, home)
+  }
+  on.exit(
+    if (finished || restore()) {
+      # `expand = FALSE` everywhere: a "*" in a name must not match other files
+      unlink(work, recursive = TRUE, expand = FALSE)
+    },
+    add = TRUE
+  )
+
+  .stop_on_gdal_error(write(file.path(fresh, name)))
+
+  made <- files_in(fresh)
+  if (!name %in% made) {
+    stop(
+      "The grid has no cells, so nothing was written. ",
+      "The existing file is unchanged: ", dsn,
+      call. = FALSE
+    )
+  }
+  in_the_way <- made[dir.exists(file.path(home, made))]
+  if (length(in_the_way) > 0) {
+    stop(
+      "'", dsn, "' was not replaced, because this folder is in the way: ",
+      file.path(home, in_the_way[1]),
+      call. = FALSE
+    )
+  }
+
+  # Move the old files aside, then the new ones in. Some formats have several
+  # files that only fit each other, so it is all of them or none.
+  # A link whose target is gone does not "exist", but is there as well.
+  candidates <- union(made, .companion_files(name))
+  there <- file.path(home, candidates)
+  replaced <- candidates[
+    (file.exists(there) | !Sys.readlink(there) %in% c("", NA)) &
+      !dir.exists(there)
+  ]
+  swapping <- TRUE
+  finished <- move(replaced, home, aside) && move(made, fresh, home)
+  if (!finished) {
+    if (!restore()) {
+      stop(
+        "'", dsn, "' could not be replaced. The old files are in: ", aside,
+        call. = FALSE
+      )
+    }
+    stop(
+      "The existing file could not be replaced. Is it open in another ",
+      "program? It is unchanged: ", dsn,
+      call. = FALSE
+    )
+  }
+  invisible(dsn)
+}
+
+#' @keywords internal
+#' @noRd
+.rename_file <- function(from, to) {
+  suppressWarnings(file.rename(from, to))
+}
+
+#' Names of files that belong to an output file and do not fit a new one
+#' @keywords internal
+#' @noRd
+.companion_files <- function(name) {
+  ext <- tolower(tools::file_ext(name))
+  files <- paste0(name, ".aux.xml")
+  if (ext %in% c("gpkg", "sqlite")) {
+    files <- c(files, paste0(name, c("-journal", "-wal", "-shm")))
+  }
+  if (ext == "shp") {
+    files <- c(
+      files,
+      paste0(
+        tools::file_path_sans_ext(name),
+        c(".shx", ".dbf", ".prj", ".cpg", ".qpj", ".qix", ".sbn", ".sbx")
+      )
+    )
+  }
+  files
+}
+
+#' Turn errors that GDAL reports through terra into R errors
+#'
+#' terra only warns when a part of a raster cannot be written, for example on a
+#' full disk. The file then lacks data although the call seems to succeed.
+#' @keywords internal
+#' @noRd
+.stop_on_gdal_error <- function(code) {
+  seen <- new.env(parent = emptyenv())
+  check <- function() {
+    if (!is.null(seen$first)) {
+      stop(errorCondition(
+        paste0("The output could not be written completely: ", seen$first),
+        class = "gridmaker_incomplete"
+      ))
+    }
+  }
+  value <- tryCatch(
+    withCallingHandlers(
+      code,
+      warning = function(w) {
+        if (grepl("(GDAL error ", conditionMessage(w), fixed = TRUE)) {
+          seen$first <- seen$first %||% conditionMessage(w)
+          invokeRestart("muffleWarning")
+        }
+      }
+    ),
+    error = function(e) {
+      # What GDAL said first is the cause, a later error only follows from it
+      check()
+      stop(e)
+    }
+  )
+  check()
+  invisible(value)
 }

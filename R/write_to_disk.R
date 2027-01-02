@@ -31,18 +31,6 @@ stream_grid_mirai <- function(
       call. = FALSE
     )
   }
-  if (file.exists(dsn)) {
-    if (!quiet) {
-      message(paste(
-        "Output file '",
-        dsn,
-        "' exists and will be overwritten.",
-        sep = ""
-      ))
-    }
-    unlink(dsn, recursive = TRUE)
-  }
-
   # --- 2. Prepare Geometries and CRS ---
   grid_crs <- `%||%`(crs, sf::st_crs(grid_extent))
   if (is.na(grid_crs) || sf::st_is_longlat(grid_crs)) {
@@ -55,21 +43,7 @@ stream_grid_mirai <- function(
     dot_args
   )
 
-  clipping_target <- NULL
-  if (isTRUE(backend_args$clip_to_input)) {
-    if (sf::st_crs(grid_extent) != grid_crs) {
-      grid_extent <- sf::st_transform(grid_extent, grid_crs)
-    }
-    target <- if (isTRUE(backend_args$use_convex_hull)) {
-      sf::st_convex_hull(sf::st_union(grid_extent))
-    } else {
-      grid_extent
-    }
-    if (!is.null(backend_args$buffer_m) && backend_args$buffer_m > 0) {
-      target <- sf::st_buffer(target, dist = backend_args$buffer_m)
-    }
-    clipping_target <- target
-  }
+  clipping_target <- .get_clipping_target(grid_extent, grid_crs, backend_args)
 
   # --- 3. CREATE TILES (BALANCING MEMORY AND PARALLELISM) ---
   full_bbox <- .get_bbox_from_grid_extent(grid_extent, grid_crs)
@@ -249,11 +223,8 @@ stream_grid_mirai <- function(
       .f = function(.x) {
         args_for_tile <- c(list(grid_extent = .x), backend_args)
         args_for_tile$clip_to_input <- FALSE
+        args_for_tile$clipping_target <- clipping_target
         chunk <- do.call(inspire_grid_from_extent_internal, args_for_tile)
-        if (nrow(chunk) > 0 && !is.null(clipping_target)) {
-          intersects_indices <- sf::st_intersects(chunk, clipping_target)
-          chunk <- chunk[lengths(intersects_indices) > 0, ]
-        }
         if (nrow(chunk) == 0) NULL else chunk
       },
       backend_args = backend_args,
@@ -316,7 +287,7 @@ stream_grid_mirai <- function(
                   dsn = dsn,
                   layer = layer,
                   append = !state$is_first_chunk,
-                  quiet = TRUE
+                  quiet = quiet
                 ),
                 dot_args # Pass all additional args provided by user
               )
@@ -397,18 +368,6 @@ stream_grid_sequential <- function(
   max_memory_gb = NULL
 ) {
   # --- 1. VALIDATE AND PREPARE ---
-  if (file.exists(dsn)) {
-    if (!quiet) {
-      message(paste(
-        "Output file '",
-        dsn,
-        "' exists and will be overwritten.",
-        sep = ""
-      ))
-    }
-    unlink(dsn, recursive = TRUE)
-  }
-
   grid_crs <- `%||%`(crs, sf::st_crs(grid_extent))
   if (is.na(grid_crs) || sf::st_is_longlat(grid_crs)) {
     stop("A projected CRS is required.")
@@ -419,21 +378,7 @@ stream_grid_sequential <- function(
     dot_args
   )
 
-  clipping_target <- NULL
-  if (isTRUE(backend_args$clip_to_input)) {
-    if (sf::st_crs(grid_extent) != grid_crs) {
-      grid_extent <- sf::st_transform(grid_extent, grid_crs)
-    }
-    target <- if (isTRUE(backend_args$use_convex_hull)) {
-      sf::st_convex_hull(sf::st_union(grid_extent))
-    } else {
-      grid_extent
-    }
-    if (!is.null(backend_args$buffer_m) && backend_args$buffer_m > 0) {
-      target <- sf::st_buffer(target, dist = backend_args$buffer_m)
-    }
-    clipping_target <- target
-  }
+  clipping_target <- .get_clipping_target(grid_extent, grid_crs, backend_args)
 
   # --- 2. CREATE TILES (BALANCING MEMORY AND PARALLELISM) ---
   full_bbox <- .get_bbox_from_grid_extent(grid_extent, grid_crs)
@@ -517,15 +462,10 @@ stream_grid_sequential <- function(
     # A. Generate one chunk
     args_for_tile <- c(list(grid_extent = tile_bbox), backend_args)
     args_for_tile$clip_to_input <- FALSE
+    args_for_tile$clipping_target <- clipping_target
     chunk <- do.call(inspire_grid_from_extent_internal, args_for_tile)
 
-    # B. Clip if necessary
-    if (nrow(chunk) > 0 && !is.null(clipping_target)) {
-      intersects_indices <- sf::st_intersects(chunk, clipping_target)
-      chunk <- chunk[lengths(intersects_indices) > 0, ]
-    }
-
-    # C. Write to disk
+    # B. Write to disk
     if (nrow(chunk) > 0) {
       write_args <- c(
         list(
@@ -533,7 +473,7 @@ stream_grid_sequential <- function(
           dsn = dsn,
           layer = layer,
           append = !is_first_chunk,
-          quiet = TRUE
+          quiet = quiet
         ),
         dot_args
       )
@@ -543,7 +483,7 @@ stream_grid_sequential <- function(
       if (is_first_chunk) is_first_chunk <- FALSE
     }
 
-    # D. Update progress
+    # C. Update progress
     if (!quiet) {
       utils::setTxtProgressBar(pb, i)
     }

@@ -12,7 +12,9 @@
 #'     {cellsize}E{x}N{y}         # short format (EN order)}
 #'
 #'   The long format always uses meters while the short format aggregates
-#'   cell sizes greater or equal to 1000m to km.
+#'   cell sizes greater or equal to 1000m to km. Coordinates in the short format
+#'   leave out the trailing zeros that the cell size has: the 5 km cell at
+#'   N 3500000, E 4400000 is `5kmN3500E4400`.
 #'
 #' @param coords A list, matrix, or dataframe where the X and Y coordinates are
 #'   either in the columns \code{"x"} and \code{"y"} or in the first and second
@@ -31,7 +33,8 @@
 #' @param llc Do the coordinates in \code{coords} represent the lower-left
 #'   corners of their cells? If \code{FALSE}, subtracts each coordinate by
 #'   half of \code{cellsize_m}. If \code{TRUE}, leaves them as-is. Defaults
-#'   to \code{FALSE}, i.e., treat coordinates as cell centroids.
+#'   to \code{FALSE}, i.e., treat coordinates as cell centroids. The function
+#'   does not look up the cell of a point that lies elsewhere in the cell.
 #' @param tolerance If \code{res} is \code{NULL}, controls the maximum
 #'   acceptable difference between calculated cell spacings to consider them
 #'   uniform. Defaults to \code{1e-6}.
@@ -47,7 +50,8 @@
 #'   \code{\link[sf:st_sf]{sf}} dataframe (if \code{as_sf = TRUE}) containing
 #'   the points extracted from the INSPIRE identifiers and information about
 #'   the CRS and cell sizes. Note that the returned coordinates are always
-#'   the centers of the grid cells as opposed to the lower-left corners.
+#'   the lower-left corners of the grid cells, as they are in the identifiers.
+#'   Add half the cell size to get the centers.
 #' @export
 #'
 #' @name inspire_id_coords
@@ -57,7 +61,8 @@
 #' coords <- data.frame(x = c(4334100, 4334200), y = 2684000)
 #' gen <- inspire_id_from_coords(coords, llc = TRUE, cellsize_m = 100)
 #' ext <- inspire_id_to_coords(gen)[c("x", "y")]
-#' # Note: inspire_id_to_coords gives cell centers, so this won't be identical if llc=TRUE
+#' # inspire_id_to_coords gives lower-left corners, so this is the input again
+#' all.equal(ext, coords)
 #'
 #' # Generate long format IDs
 #' inspire_id_from_coords(coords, llc = TRUE, cellsize_m = 100)
@@ -87,7 +92,7 @@ inspire_id_from_coords <- function(
   sample = 2000
 ) {
   if (inherits(coords, c("sf", "sfc"))) {
-    if (nrow(coords) == 0) {
+    if (length(sf::st_geometry(coords)) == 0) {
       stop("Input 'coords' cannot be empty (0 rows).", call. = FALSE)
     }
     coords <- sf::st_transform(coords, 3035)
@@ -122,17 +127,33 @@ inspire_id_from_coords <- function(
     cellsize_m <- guess_resolution(x, y, tolerance = tolerance, sample = sample)
   }
 
+  if (
+    !is.numeric(cellsize_m) || length(cellsize_m) != 1 ||
+      !is.finite(cellsize_m) || round(cellsize_m) < 1 ||
+      abs(cellsize_m - round(cellsize_m)) > tolerance
+  ) {
+    stop("'cellsize_m' must be a single positive number of whole metres.", call. = FALSE)
+  }
+  cellsize_m <- round(cellsize_m)
+
   if (!llc) {
     x <- x - cellsize_m / 2
     y <- y - cellsize_m / 2
   }
 
+  # IDs hold whole metres
+  x <- round(x)
+  y <- round(y)
+
   if (short) {
     # Validate the new argument
     axis_order <- match.arg(axis_order, choices = c("NE", "EN"))
 
-    x_short <- trunc(x / cellsize_m)
-    y_short <- trunc(y / cellsize_m)
+    # Leave out the trailing zeros of the cell size: the same rule as in
+    # inspire_grid() and inspire_id_format()
+    divisor <- 10^.tz_count(cellsize_m)
+    x_short <- floor(x / divisor)
+    y_short <- floor(y / divisor)
     res <- m_to_res(cellsize_m)
 
     # Conditionally format the output string based on axis_order

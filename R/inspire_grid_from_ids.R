@@ -5,7 +5,7 @@
 #' extent, see \code{\link{inspire_grid_from_extent}}.
 #'
 #' @param ids A character vector of INSPIRE-compliant grid cell IDs
-#'   (e.g., `"CRS3035RES100000mN26E43"`).
+#'   (e.g., `"CRS3035RES100000mN2600000E4300000"`).
 #' @param point_type A character string determining the location of the points
 #'   when `output_type = "sf_points"`: `"centroid"` for the center of the cell,
 #'   or `"llc"` for the lower-left corner. Default is `"llc"`.
@@ -28,9 +28,9 @@
 #' library(sf)
 #'
 #' inspire <- c(
-#'   "CRS3035RES100000mN26E43", "CRS3035RES100000mN26E44",
-#'   "CRS3035RES100000mN27E41", "CRS3035RES100000mN27E42",
-#'   "CRS3035RES100000mN27E43", "CRS3035RES100000mN27E44"
+#'   "CRS3035RES100000mN2600000E4300000", "CRS3035RES100000mN2600000E4400000",
+#'   "CRS3035RES100000mN2700000E4100000", "CRS3035RES100000mN2700000E4200000",
+#'   "CRS3035RES100000mN2700000E4300000", "CRS3035RES100000mN2700000E4400000"
 #' )
 #'
 #' grid <- inspire_grid_from_ids(inspire)
@@ -49,8 +49,12 @@ inspire_grid_from_ids <- function(
   quiet = getOption("gridmaker.quiet", FALSE),
   dsn = NULL,
   layer = NULL,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
+  .check_flag(build_spatial_index, "build_spatial_index")
+  vector_grid_backend <- match.arg(vector_grid_backend, c("cpp", "sfheaders"))
   if (!is.logical(quiet) || length(quiet) != 1) {
     stop(
       "'quiet' must be a single logical value (TRUE or FALSE).",
@@ -69,7 +73,9 @@ inspire_grid_from_ids <- function(
       axis_order = axis_order,
       dsn = dsn,
       layer = layer,
-      quiet = quiet
+      quiet = quiet,
+      vector_grid_backend = vector_grid_backend,
+      build_spatial_index = build_spatial_index
     ),
     dots
   )

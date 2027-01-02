@@ -21,7 +21,14 @@
 #'     \item `"EN"` to produce the format `{cellsize}E{x}N{y}`.
 #'   }
 #'
-#' @return A character vector of the converted INSPIRE IDs.
+#' @details
+#' A short ID leaves out the trailing zeros that the cell size has. A long ID
+#' whose coordinates do not end in these zeros, such as
+#' `CRS3035RES1000mN2684500E4334000`, has no short form. The function stops
+#' with an error instead of returning the ID of another place.
+#'
+#' @return A character vector of the converted INSPIRE IDs. Missing and
+#'   malformed IDs give `NA`.
 #' @export
 #'
 #' @examples
@@ -57,85 +64,30 @@ inspire_id_format <- function(ids, crs = 3035, axis_order = "NE") {
     stop("'ids' must be a character vector.", call. = FALSE)
   }
 
-  # 2. Check for mixed formats and determine input type
-  is_long <- startsWith(ids, "CRS")
+  # 2. Check for mixed formats and determine input type. NA stays NA.
+  is_long <- startsWith(ids[!is.na(ids)], "CRS")
+  if (length(is_long) == 0) {
+    return(rep(NA_character_, length(ids)))
+  }
   if (!all(is_long) && any(is_long)) {
     stop(
       "Input contains a mix of long and short INSPIRE ID formats.",
       call. = FALSE
     )
   }
-  is_long_format <- is_long[1]
 
-  # 3. Perform conversion based on format
-  if (is_long_format) {
-    # --- CONVERT LONG TO SHORT (Vectorized) ---
+  # 3. Convert in C++. Each argument is checked only when it is used.
+  if (is_long[1]) {
     axis_order <- match.arg(axis_order, choices = c("NE", "EN"))
-
-    parsed <- utils::strcapture(
-      "^CRS[0-9]+RES([0-9]+)mN([0-9]+)E([0-9]+)$",
-      ids,
-      proto = list(cellsize = numeric(), y = numeric(), x = numeric())
-    )
-
-    res_str <- ifelse(
-      parsed$cellsize >= 1000,
-      paste0(parsed$cellsize / 1000, "km"),
-      paste0(parsed$cellsize, "m")
-    )
-
-    # Use robust divisor logic (10^tz_count) consistent with grid generation
-    divisors <- vapply(parsed$cellsize, function(cs) {
-      10^.tz_count(cs)
-    }, FUN.VALUE = numeric(1))
-
-    y_short <- parsed$y / divisors
-    x_short <- parsed$x / divisors
-
-    if (axis_order == "NE") {
-      sprintf("%sN%.0fE%.0f", res_str, y_short, x_short)
-    } else {
-      # "EN"
-      sprintf("%sE%.0fN%.0f", res_str, x_short, y_short)
-    }
+    crs <- NA_integer_
   } else {
-    # --- CONVERT SHORT TO LONG (Vectorized) ---
-    # The 'axis_order' argument is ignored; we detect both NE and EN formats.
-
-    # First pass: try to parse the "NE" format
-    parsed <- utils::strcapture(
-      "^([0-9.]+k?m)N([0-9.]+)E([0-9.]+)$",
-      ids,
-      proto = list(res_str = character(), y = numeric(), x = numeric())
-    )
-
-    # Second pass: for IDs that failed, try parsing the "EN" format
-    failed_idx <- which(is.na(parsed$res_str))
-    if (length(failed_idx) > 0) {
-      # Note the swapped order of x and y in the prototype list
-      parsed_en <- utils::strcapture(
-        "^([0-9.]+k?m)E([0-9.]+)N([0-9.]+)$",
-        ids[failed_idx],
-        proto = list(res_str = character(), x = numeric(), y = numeric())
-      )
-      # Fill in the failed slots from the first pass with results from the second
-      if (nrow(parsed_en) > 0) {
-        parsed[failed_idx, ] <- parsed_en[, names(parsed)]
-      }
+    axis_order <- "NE"
+    if (
+      !is.numeric(crs) || length(crs) != 1 || !is.finite(crs) ||
+        crs < 1 || crs > .Machine$integer.max || crs != round(crs)
+    ) {
+      stop("'crs' must be a single EPSG code, such as 3035.", call. = FALSE)
     }
-
-    is_km <- endsWith(parsed$res_str, "km")
-    numeric_res <- as.numeric(gsub("k?m", "", parsed$res_str))
-    cellsize_m <- ifelse(is_km, numeric_res * 1000, numeric_res)
-
-    # Use robust multiplier logic
-    multipliers <- vapply(cellsize_m, function(cs) {
-      10^.tz_count(cs)
-    }, FUN.VALUE = numeric(1))
-
-    y_long <- parsed$y * multipliers
-    x_long <- parsed$x * multipliers
-
-    sprintf("CRS%.0fRES%.0fmN%.0fE%.0f", crs, cellsize_m, y_long, x_long)
   }
+  convert_inspire_ids_rcpp(ids, as.integer(crs), axis_order)
 }

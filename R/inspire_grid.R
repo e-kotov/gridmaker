@@ -8,7 +8,7 @@
 #'   \item If \code{x} is a character vector (INSPIRE IDs), it reconstructs the grid (calling \code{\link{inspire_grid_from_ids}}).
 #' }
 #'
-#' It combines high performance for large areas (using `sfheaders`) with a
+#' It combines high performance for large areas (using a C++ backend) with a
 #' flexible and robust set of features for input handling and output formatting,
 #' including INSPIRE-compliant grid IDs and automatic parallel processing with
 #' `mirai` and `future` backends.
@@ -58,6 +58,9 @@
 #'     \item **`future` backend:** Supports parallel processing **only** for in-memory vector generation (`sf`, `dataframe`). It does not support raster output or disk-based streaming (falls back to sequential), because it would need to first accumualte all data in memory before writing to disk, negating the benefits of streaming.
 #'   }
 #' @param max_memory_gb A numeric value. Maximum memory in gigabytes to use for grid creation. Default is `NULL`, in which case there is an automatic limit based on **available free system memory** (not total system RAM). Using this argument allows manual override, which is recommended on certain HPC (High Performance Computing) systems where jobs are allocated a fixed amount of memory that is less than the total free memory of the allocated node.
+#' @param vector_grid_backend Character string. Specifies the backend to use for memory-efficient `sf_polygons` generation.
+#'   Options are `"cpp"` (default, recommended) for the optimized C++ backend, or `"sfheaders"` for the legacy R backend.
+#'   This can also be controlled globally via `options(gridmaker.vector_grid_backend = "cpp")`.
 #' @inheritParams inspire_grid_params
 #'
 #' @return If \code{dsn} is \code{NULL} (the default), an \code{sf} object, \code{data.frame},
@@ -83,7 +86,9 @@ inspire_grid <- function(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   # Validate output_type early
   valid_output_types <- c("sf_polygons", "sf_points", "dataframe", "spatraster")
@@ -121,7 +126,9 @@ inspire_grid.sf <- function(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -140,7 +147,9 @@ inspire_grid.sf <- function(
     dsn = dsn,
     layer = layer,
     max_memory_gb = max_memory_gb,
+    vector_grid_backend = vector_grid_backend,
     include_rat = include_rat,
+    build_spatial_index = build_spatial_index,
     ...
   )
 }
@@ -165,7 +174,9 @@ inspire_grid.sfc <- function(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -184,7 +195,9 @@ inspire_grid.sfc <- function(
     dsn = dsn,
     layer = layer,
     max_memory_gb = max_memory_gb,
+    vector_grid_backend = vector_grid_backend,
     include_rat = include_rat,
+    build_spatial_index = build_spatial_index,
     ...
   )
 }
@@ -209,7 +222,9 @@ inspire_grid.bbox <- function(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -228,7 +243,9 @@ inspire_grid.bbox <- function(
     dsn = dsn,
     layer = layer,
     max_memory_gb = max_memory_gb,
+    vector_grid_backend = vector_grid_backend,
     include_rat = include_rat,
+    build_spatial_index = build_spatial_index,
     ...
   )
 }
@@ -253,7 +270,9 @@ inspire_grid.numeric <- function(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -272,7 +291,9 @@ inspire_grid.numeric <- function(
     dsn = dsn,
     layer = layer,
     max_memory_gb = max_memory_gb,
+    vector_grid_backend = vector_grid_backend,
     include_rat = include_rat,
+    build_spatial_index = build_spatial_index,
     ...
   )
 }
@@ -297,7 +318,9 @@ inspire_grid.matrix <- function(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   inspire_grid_from_extent(
     grid_extent = x,
@@ -316,7 +339,9 @@ inspire_grid.matrix <- function(
     dsn = dsn,
     layer = layer,
     max_memory_gb = max_memory_gb,
+    vector_grid_backend = vector_grid_backend,
     include_rat = include_rat,
+    build_spatial_index = build_spatial_index,
     ...
   )
 }
@@ -342,7 +367,9 @@ inspire_grid.character <- function(
   layer = NULL, # Used
   max_memory_gb = NULL, # Ignored (Sink)
   include_rat = FALSE, # Ignored (Sink)
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"), # Used
+  build_spatial_index = TRUE # Used
 ) {
   # 1. Guardrails: Warn if specific ignored arguments are provided
   # Note: We check if they are explicitly non-NULL/TRUE, distinct from defaults
@@ -376,6 +403,8 @@ inspire_grid.character <- function(
     quiet = quiet,
     dsn = dsn,
     layer = layer,
+    vector_grid_backend = vector_grid_backend,
+    build_spatial_index = build_spatial_index,
     ...
   )
 }
@@ -434,9 +463,13 @@ inspire_grid_from_extent <- function(
   layer = NULL,
   max_memory_gb = NULL,
   include_rat = FALSE,
-  ...
+  ...,
+  vector_grid_backend = getOption("gridmaker.vector_grid_backend", "cpp"),
+  build_spatial_index = TRUE
 ) {
   # --- 1. Validate Arguments ---
+  vector_grid_backend <- match.arg(vector_grid_backend, c("cpp", "sfheaders"))
+  .check_flag(build_spatial_index, "build_spatial_index")
   if (is.null(cellsize_m)) {
     stop("Argument 'cellsize_m' is missing, with no default", call. = FALSE)
   }
@@ -452,6 +485,30 @@ inspire_grid_from_extent <- function(
       call. = FALSE
     )
   }
+
+  # Validate cellsize_m is a positive integer
+  # We do this early to fail fast before spinning up parallel workers
+  if (!is.numeric(cellsize_m) || length(cellsize_m) != 1 || is.na(cellsize_m)) {
+      stop("Argument 'cellsize_m' must be a single numeric value.", call. = FALSE)
+  }
+  if (cellsize_m <= 0) {
+      stop("Argument 'cellsize_m' must be positive.", call. = FALSE)
+  }
+  if (cellsize_m > .Machine$integer.max) {
+      stop("Argument 'cellsize_m' is too large.", call. = FALSE)
+  }
+  # Check for integer-likeness (tolerance for floating point arithmetic)
+  if (abs(cellsize_m - round(cellsize_m)) > 1e-8) {
+      stop(
+          sprintf(
+              "Argument 'cellsize_m' must be an integer (metres). You provided %s.",
+              cellsize_m
+          ),
+          call. = FALSE
+      )
+  }
+
+  cellsize_m <- round(cellsize_m)
 
   # If dsn is provided but layer is not, derive from dsn
   if (!is.null(dsn) && is.null(layer)) {
@@ -474,7 +531,8 @@ inspire_grid_from_extent <- function(
         output_type = output_type,
         id_format = id_format,
         include_llc = include_llc,
-        point_type = point_type
+        point_type = point_type,
+        vector_grid_backend = vector_grid_backend
       )
 
       if (estimated_gb > available_gb) {
@@ -501,7 +559,9 @@ inspire_grid_from_extent <- function(
     axis_order = axis_order,
     include_llc = include_llc,
     point_type = point_type,
+    vector_grid_backend = vector_grid_backend,
     include_rat = include_rat,
+    build_spatial_index = build_spatial_index,
     ...
   )
   parallel_backend_args <- c(backend_args, list(quiet = quiet))
@@ -575,17 +635,19 @@ inspire_grid_from_extent <- function(
             n_mirai
           ))
         }
-        return(stream_raster_parallel_mirai(
-          grid_extent = grid_extent,
-          cellsize_m = cellsize_m,
-          crs = crs,
-          dsn = dsn,
-          layer = layer,
-          dot_args = backend_args,
-          quiet = quiet,
-          max_memory_gb = max_memory_gb,
-          n_workers = NULL # Auto-detect from daemons
-        ))
+        return(.write_safely(dsn, quiet, function(dsn) {
+          stream_raster_parallel_mirai(
+            grid_extent = grid_extent,
+            cellsize_m = cellsize_m,
+            crs = crs,
+            dsn = dsn,
+            layer = layer,
+            dot_args = backend_args,
+            quiet = quiet,
+            max_memory_gb = max_memory_gb,
+            n_workers = NULL # Auto-detect from daemons
+          )
+        }))
       } else {
         # Sequential fallback
         if (!quiet && parallel == "auto") {
@@ -613,16 +675,18 @@ inspire_grid_from_extent <- function(
             ))
           }
         }
-        return(stream_grid_raster_terra(
-          grid_extent = grid_extent,
-          cellsize_m = cellsize_m,
-          crs = crs,
-          dsn = dsn,
-          layer = layer,
-          dot_args = backend_args,
-          quiet = quiet,
-          max_memory_gb = max_memory_gb
-        ))
+        return(.write_safely(dsn, quiet, function(dsn) {
+          stream_grid_raster_terra(
+            grid_extent = grid_extent,
+            cellsize_m = cellsize_m,
+            crs = crs,
+            dsn = dsn,
+            layer = layer,
+            dot_args = backend_args,
+            quiet = quiet,
+            max_memory_gb = max_memory_gb
+          )
+        }))
       }
     }
 
@@ -665,16 +729,18 @@ inspire_grid_from_extent <- function(
           n_mirai
         ))
       }
-      return(stream_grid_mirai(
-        grid_extent = grid_extent,
-        cellsize_m = cellsize_m,
-        crs = crs,
-        dsn = dsn,
-        layer = layer,
-        dot_args = backend_args,
-        quiet = quiet,
-        max_memory_gb = max_memory_gb
-      ))
+      return(.write_safely(dsn, quiet, function(dsn) {
+        stream_grid_mirai(
+          grid_extent = grid_extent,
+          cellsize_m = cellsize_m,
+          crs = crs,
+          dsn = dsn,
+          layer = layer,
+          dot_args = backend_args,
+          quiet = quiet,
+          max_memory_gb = max_memory_gb
+        )
+      }))
     } else {
       # Otherwise, use the safe, sequential streaming method
       if (!quiet) {
@@ -701,16 +767,18 @@ inspire_grid_from_extent <- function(
           ))
         }
       }
-      return(stream_grid_sequential(
-        grid_extent = grid_extent,
-        cellsize_m = cellsize_m,
-        crs = crs,
-        dsn = dsn,
-        layer = layer,
-        dot_args = backend_args,
-        quiet = quiet,
-        max_memory_gb = max_memory_gb
-      ))
+      return(.write_safely(dsn, quiet, function(dsn) {
+        stream_grid_sequential(
+          grid_extent = grid_extent,
+          cellsize_m = cellsize_m,
+          crs = crs,
+          dsn = dsn,
+          layer = layer,
+          dot_args = backend_args,
+          quiet = quiet,
+          max_memory_gb = max_memory_gb
+        )
+      }))
     }
   }
 

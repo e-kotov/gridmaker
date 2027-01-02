@@ -144,6 +144,8 @@ stream_raster_parallel_mirai <- function(
   ncols <- as.integer(round((xmax - xmin) / cellsize_m))
   crs_string <- if (!is.na(grid_crs)) grid_crs$wkt else ""
 
+  clipping_target <- .get_clipping_target(grid_extent, grid_crs, dot_args)
+
   # --- 3. DETECT WORKERS ---
   if (is.null(n_workers)) {
     if (mirai::daemons_set()) {
@@ -278,8 +280,9 @@ stream_raster_parallel_mirai <- function(
 
         # Generate continuous sequence of cell IDs directly (row-major order)
         # Optimization: Avoid allocating large row/col vectors
-        start_id <- (start_row - 1) * ncols_chunk + 1
-        end_id <- start_id + (nrows_chunk * ncols_chunk) - 1
+        # Use explicit integers to guarantee ALTREP usage and avoid fp issues
+        start_id <- as.integer((start_row - 1) * ncols_chunk + 1)
+        end_id <- as.integer(start_id + (nrows_chunk * ncols_chunk) - 1)
         cell_ids <- start_id:end_id
 
         list(
@@ -405,9 +408,7 @@ stream_raster_parallel_mirai <- function(
   }
 
   # --- 9. POST-PROCESSING (CLIPPING) ---
-  if (isTRUE(dot_args$clip_to_input)) {
-    .apply_raster_mask(dsn, grid_extent, dot_args, gdal_opts, quiet)
-  }
+  .apply_raster_mask(dsn, clipping_target, gdal_opts, quiet)
 
   return(invisible(dsn))
 }
@@ -435,28 +436,12 @@ stream_raster_parallel_mirai <- function(
 #' Helper function to apply mask after raster generation.
 #'
 #' @param dsn Path to raster file
-#' @param grid_extent Original grid extent
-#' @param dot_args Additional arguments
+#' @param clipping_target Geometry from `.get_clipping_target()`, or `NULL`
 #' @param gdal_opts GDAL write options
 #' @param quiet Suppress messages
 #' @keywords internal
 #' @noRd
-.apply_raster_mask <- function(dsn, grid_extent, dot_args, gdal_opts, quiet) {
-  clipping_target <- NULL
-  if (inherits(grid_extent, c("sf", "sfc"))) {
-    if (isTRUE(dot_args$use_convex_hull)) {
-      clipping_target <- sf::st_convex_hull(sf::st_union(grid_extent))
-    } else {
-      clipping_target <- grid_extent
-    }
-    if (!is.null(dot_args$buffer_m) && dot_args$buffer_m > 0) {
-      clipping_target <- sf::st_buffer(
-        clipping_target,
-        dist = dot_args$buffer_m
-      )
-    }
-  }
-
+.apply_raster_mask <- function(dsn, clipping_target, gdal_opts, quiet) {
   if (!is.null(clipping_target)) {
     if (!quiet) {
       message("Applying mask (clipping to input)...")
@@ -478,7 +463,9 @@ stream_raster_parallel_mirai <- function(
       wopt = list(gdal = gdal_opts)
     )
 
-    file.copy(temp_masked, dsn, overwrite = TRUE)
-    unlink(temp_masked)
+    on.exit(unlink(temp_masked, expand = FALSE), add = TRUE)
+    if (!file.copy(temp_masked, dsn, overwrite = TRUE)) {
+      stop("The clipped raster could not be written to '", dsn, "'.", call. = FALSE)
+    }
   }
 }

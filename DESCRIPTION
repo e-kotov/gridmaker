@@ -21,10 +21,11 @@ Imports:
     later,
     promises,
     ps,
+    Rcpp,
     sf,
-    sfheaders,
     terra
 Suggests: 
+    sfheaders,
     carrier,
     furrr,
     future,
@@ -35,7 +36,9 @@ Suggests:
     quarto,
     readr,
     rmarkdown,
-    testthat (>= 3.0.0),
+    RSQLite,
+    DBI,
+    testthat (>= 3.1.7),
     withr
 VignetteBuilder: 
     quarto
@@ -44,3 +47,5 @@ Encoding: UTF-8
 Language: en
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
+LinkingTo: 
+    Rcpp

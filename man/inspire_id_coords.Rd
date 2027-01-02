@@ -43,7 +43,8 @@ output. This parameter is \strong{only used when \code{short = TRUE}}. It can be
 \item{llc}{Do the coordinates in \code{coords} represent the lower-left
 corners of their cells? If \code{FALSE}, subtracts each coordinate by
 half of \code{cellsize_m}. If \code{TRUE}, leaves them as-is. Defaults
-to \code{FALSE}, i.e., treat coordinates as cell centroids.}
+to \code{FALSE}, i.e., treat coordinates as cell centroids. The function
+does not look up the cell of a point that lies elsewhere in the cell.}
 
 \item{tolerance}{If \code{res} is \code{NULL}, controls the maximum
 acceptable difference between calculated cell spacings to consider them
@@ -72,7 +73,8 @@ the INSPIRE identifiers.
 \code{\link[sf:st_sf]{sf}} dataframe (if \code{as_sf = TRUE}) containing
 the points extracted from the INSPIRE identifiers and information about
 the CRS and cell sizes. Note that the returned coordinates are always
-the centers of the grid cells as opposed to the lower-left corners.
+the lower-left corners of the grid cells, as they are in the identifiers.
+Add half the cell size to get the centers.
 }
 \description{
 Given pairs of coordinates, generates their INSPIRE grid representation.
@@ -87,14 +89,17 @@ format.
     {cellsize}E{x}N{y}         # short format (EN order)}
 
 The long format always uses meters while the short format aggregates
-cell sizes greater or equal to 1000m to km.
+cell sizes greater or equal to 1000m to km. Coordinates in the short format
+leave out the trailing zeros that the cell size has: the 5 km cell at
+N 3500000, E 4400000 is \verb{5kmN3500E4400}.
 }
 \examples{
 # Generate IDs from a dataframe
 coords <- data.frame(x = c(4334100, 4334200), y = 2684000)
 gen <- inspire_id_from_coords(coords, llc = TRUE, cellsize_m = 100)
 ext <- inspire_id_to_coords(gen)[c("x", "y")]
-# Note: inspire_id_to_coords gives cell centers, so this won't be identical if llc=TRUE
+# inspire_id_to_coords gives lower-left corners, so this is the input again
+all.equal(ext, coords)
 
 # Generate long format IDs
 inspire_id_from_coords(coords, llc = TRUE, cellsize_m = 100)

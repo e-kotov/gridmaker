@@ -112,6 +112,15 @@ returned coordinates are always the lower-left corners of the grid
 cells, as they are in the identifiers. Add half the cell size to get the
 centers.
 
+## IDs that do not fit the standard grid
+
+The standard grid starts at the origin of the CRS, so the corners of its
+cells are multiples of the cell size. `5kmN1E2` has its corner at N
+1000, E 2000 and is therefore not a cell of such a 5 km grid.
+`inspire_id_to_coords()` warns about these IDs, because they are often a
+mistake. The warning does not change the result. A wrong ID that happens
+to be another cell of the standard grid cannot be found.
+
 ## Examples
 
 ``` r

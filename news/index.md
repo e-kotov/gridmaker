@@ -15,6 +15,13 @@
   the 5 km cell at N 5000, E 10000 is `5kmN5E10`, not `5kmN1E2`. Before,
   reading such an ID back gave the wrong place. Short IDs saved from the
   old version have to be created again from the coordinates.
+- [`inspire_id_to_coords()`](http://www.ekotov.pro/gridmaker/reference/inspire_id_coords.md)
+  and
+  [`inspire_grid_from_ids()`](http://www.ekotov.pro/gridmaker/reference/inspire_grid.md)
+  warn about IDs that do not fit the standard grid, such as `5kmN1E2`:
+  the corners of 5 km cells are multiples of 5000 m. This finds many of
+  the wrong short IDs saved from the old version, but not those that
+  happen to be another cell of the grid. The results stay the same.
 - [`inspire_id_from_coords()`](http://www.ekotov.pro/gridmaker/reference/inspire_id_coords.md)
   now also accepts plain `sfc` geometries, as its help says. The help of
   [`inspire_id_to_coords()`](http://www.ekotov.pro/gridmaker/reference/inspire_id_coords.md)

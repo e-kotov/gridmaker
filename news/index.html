@@ -57,6 +57,8 @@
 <li>
 <strong>Short IDs from <code><a href="../reference/inspire_id_coords.html">inspire_id_from_coords()</a></code> have changed</strong> for cell sizes that are not a power of ten, such as 250 m, 5 km or 25 km. They now follow the same rule as <code><a href="../reference/inspire_grid.html">inspire_grid()</a></code>: the 5 km cell at N 5000, E 10000 is <code>5kmN5E10</code>, not <code>5kmN1E2</code>. Before, reading such an ID back gave the wrong place. Short IDs saved from the old version have to be created again from the coordinates.</li>
 <li>
+<code><a href="../reference/inspire_id_coords.html">inspire_id_to_coords()</a></code> and <code><a href="../reference/inspire_grid.html">inspire_grid_from_ids()</a></code> warn about IDs that do not fit the standard grid, such as <code>5kmN1E2</code>: the corners of 5 km cells are multiples of 5000 m. This finds many of the wrong short IDs saved from the old version, but not those that happen to be another cell of the grid. The results stay the same.</li>
+<li>
 <code><a href="../reference/inspire_id_coords.html">inspire_id_from_coords()</a></code> now also accepts plain <code>sfc</code> geometries, as its help says. The help of <code><a href="../reference/inspire_id_coords.html">inspire_id_to_coords()</a></code> now says correctly that it returns lower-left corners.</li>
 <li>
 <code><a href="../reference/inspire_id_format.html">inspire_id_format()</a></code> and <code><a href="../reference/inspire_id_coords.html">inspire_id_to_coords()</a></code> accept only complete, well-formed IDs, including negative coordinates. Malformed and missing IDs give <code>NA</code> in <code><a href="../reference/inspire_id_format.html">inspire_id_format()</a></code>. A long ID that has no exact short form is an error.</li>

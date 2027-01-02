@@ -182,6 +182,17 @@ the CRS and cell sizes. Note that the returned coordinates are always
 the lower-left corners of the grid cells, as they are in the identifiers.
 Add half the cell size to get the centers.</p>
     </div>
+    <div class="section level2">
+    <h2 id="ids-that-do-not-fit-the-standard-grid">IDs that do not fit the standard grid<a class="anchor" aria-label="anchor" href="#ids-that-do-not-fit-the-standard-grid"></a></h2>
+
+
+<p>The standard grid starts at the origin of the CRS, so the corners of its cells
+are multiples of the cell size. <code>5kmN1E2</code> has its corner at N 1000, E 2000 and
+is therefore not a cell of such a 5 km grid. <code>inspire_id_to_coords()</code> warns
+about these IDs, because they are often a mistake. The warning does not change
+the result. A wrong ID that happens to be another cell of the standard grid
+cannot be found.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>

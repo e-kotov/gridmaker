@@ -73,7 +73,8 @@ the INSPIRE identifiers.
 \code{\link[sf:st_sf]{sf}} dataframe (if \code{as_sf = TRUE}) containing
 the points extracted from the INSPIRE identifiers and information about
 the CRS and cell sizes. Note that the returned coordinates are always
-the centers of the grid cells as opposed to the lower-left corners.
+the lower-left corners of the grid cells, as they are in the identifiers.
+Add half the cell size to get the centers.
 }
 \description{
 Given pairs of coordinates, generates their INSPIRE grid representation.
@@ -97,7 +98,8 @@ N 3500000, E 4400000 is \verb{5kmN3500E4400}.
 coords <- data.frame(x = c(4334100, 4334200), y = 2684000)
 gen <- inspire_id_from_coords(coords, llc = TRUE, cellsize_m = 100)
 ext <- inspire_id_to_coords(gen)[c("x", "y")]
-# Note: inspire_id_to_coords gives cell centers, so this won't be identical if llc=TRUE
+# inspire_id_to_coords gives lower-left corners, so this is the input again
+all.equal(ext, coords)
 
 # Generate long format IDs
 inspire_id_from_coords(coords, llc = TRUE, cellsize_m = 100)

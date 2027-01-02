@@ -136,3 +136,29 @@ test_that("arguments keep the positions they had before", {
     "TRUE or FALSE"
   )
 })
+
+test_that("coordinates read from an ID are the lower-left corner", {
+  corner <- data.frame(x = c(4334000, 4335000), y = 2684000)
+  ids <- inspire_id_from_coords(corner, cellsize_m = 1000, llc = TRUE)
+  expect_equal(inspire_id_to_coords(ids)[c("x", "y")], corner)
+  expect_equal(
+    unname(sf::st_coordinates(inspire_id_to_coords(ids, as_sf = TRUE))),
+    unname(as.matrix(corner))
+  )
+})
+
+test_that("plain geometries work like sf objects", {
+  points <- sf::st_sfc(
+    sf::st_point(c(4334500, 2684500)), sf::st_point(c(4335500, 2684500)),
+    crs = 3035
+  )
+  expect_identical(
+    inspire_id_from_coords(points, cellsize_m = 1000),
+    c("CRS3035RES1000mN2684000E4334000", "CRS3035RES1000mN2684000E4335000")
+  )
+  expect_identical(
+    inspire_id_from_coords(points, cellsize_m = 1000),
+    inspire_id_from_coords(sf::st_sf(geometry = points), cellsize_m = 1000)
+  )
+  expect_error(inspire_id_from_coords(points[0], cellsize_m = 1000), "cannot be empty")
+})

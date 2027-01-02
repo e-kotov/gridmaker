@@ -17,3 +17,8 @@
   - Added user-facing warnings when \>32 workers are configured
     (performance typically decreases due to overhead) or when
     `tile_multiplier > 1` is set.
+- **Bug fix:** writing a grid to disk in parallel now stops with an
+  error when a chunk cannot be created or written. Before, the error was
+  only printed and the function returned as if it had succeeded, which
+  could leave an incomplete file. An incomplete file is now removed; on
+  Windows, a raster can only be deleted after R has quit.

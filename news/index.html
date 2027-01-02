@@ -59,6 +59,8 @@
 <li>Default <code>tile_multiplier</code> set to 1, as benchmarks show <code>tile_mult=2</code> consistently reduces performance (e.g., 50m cells: 1.97x speedup with mult=1 vs 1.47x with mult=2).</li>
 <li>Added user-facing warnings when &gt;32 workers are configured (performance typically decreases due to overhead) or when <code>tile_multiplier &gt; 1</code> is set.</li>
 </ul></li>
+<li>
+<strong>Bug fix:</strong> writing a grid to disk in parallel now stops with an error when a chunk cannot be created or written. Before, the error was only printed and the function returned as if it had succeeded, which could leave an incomplete file. An incomplete file is now removed; on Windows, a raster can only be deleted after R has quit.</li>
 </ul></div>
   </main></div>
 

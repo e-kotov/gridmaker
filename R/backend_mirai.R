@@ -190,7 +190,7 @@ run_parallel_mirai <- function(grid_extent, cellsize_m, crs, dot_args) {
   files <- paste0(dsn, ".aux.xml")
   endings <- switch(
     tolower(tools::file_ext(dsn)),
-    shp = c(".shx", ".dbf", ".prj", ".cpg"),
+    shp = c(".shx", ".dbf", ".prj", ".cpg", ".qix"),
     img = c(".ige", ".rrd"),
     character(0)
   )

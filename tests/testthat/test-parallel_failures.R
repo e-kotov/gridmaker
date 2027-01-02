@@ -187,7 +187,7 @@ test_that("a failed Shapefile leaves nothing behind but what was there before", 
   })
   folder <- withr::local_tempdir()
   dsn <- file.path(folder, "grid.shp")
-  result <- run(dsn = dsn, id_format = "short")
+  result <- run(dsn = dsn, id_format = "short", layer_options = "SPATIAL_INDEX=YES")
   expect_match(conditionMessage(result$error), "injected write failure")
   expect_equal(calls, 2)
   expect_length(list.files(folder), 0)
